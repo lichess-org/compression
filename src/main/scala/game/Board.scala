@@ -165,12 +165,8 @@ final class Board(
         Bitboard.pawnAttacks(!attacker, sq) & this.pawns
     )
 
-  // Returns the pieces giving check.
-  def legalMoves(moves: MoveList): Bitboard =
-    moves.clear()
-    getKing(this.turn) match
-      case None       => Bitboard.EMPTY
-      case Some(king) => MoveGenerator(this, king, moves).generate()
+  def legalMoves(): MoveList =
+    getKing(this.turn).fold(MoveList.EMPTY)(MoveGenerator(this, _).generate())
 
   def legalEnPassant(): Option[Square] =
     for

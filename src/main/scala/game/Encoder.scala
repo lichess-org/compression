@@ -4,17 +4,13 @@ import org.lichess.compression.{ BitOps, CompressionError }
 
 object Encoder:
 
-  private val moveList = new ThreadLocal[MoveList]:
-    override def initialValue(): MoveList = MoveList()
-
   def encode(pgnMoves: Array[String]): Either[CompressionError, Array[Byte]] =
     val writer = BitOps.Writer()
     val board  = Board()
-    val legals = moveList.get()
 
     // Returns false if the move is invalid or illegal.
     def encodeMove(pgnMove: String): Boolean =
-      board.legalMoves(legals)
+      val legals = board.legalMoves()
       val played =
         for
           san        <- San.parse(pgnMove)
@@ -53,7 +49,7 @@ object Encoder:
     val reader              = BitOps.Reader(input)
     val output              = Array.ofDim[String](plies)
     val board               = Board()
-    val legals              = moveList.get()
+    var legals              = board.legalMoves()
     var lastMove            = Option.empty[Move]
     var lastZeroingPly      = -1
     var lastIrreversiblePly = -1
@@ -62,8 +58,8 @@ object Encoder:
     def playMove(ply: Int, move: Move): Unit =
       output(ply) = san(move, board, legals)
       board.play(move)
-      val checkers = board.legalMoves(legals)
-      if checkers.nonEmpty then output(ply) += (if legals.isEmpty then "#" else "+")
+      legals = board.legalMoves()
+      if legals.checkers.nonEmpty then output(ply) += (if legals.isEmpty then "#" else "+")
 
       if move.isZeroing then lastZeroingPly = ply
       if move.isIrreversible then lastIrreversiblePly = ply
@@ -81,7 +77,6 @@ object Encoder:
 
     var error = Option.empty[CompressionError]
     var ply   = 0
-    board.legalMoves(legals)
     setHash(positionHashes, -1, board.zobristHash())
 
     while ply < plies && error.isEmpty do

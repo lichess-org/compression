@@ -1,13 +1,6 @@
 package org.lichess.compression.game
 
-final class MoveList(capacity: Int = 256):
-  private val scores = new Array[Int](capacity)
-  private var size   = 0
-
-  def clear(): Unit = size = 0
-
-  def getSize(): Int = size
-
+final class MoveList(scores: Array[Int], val size: Int, val checkers: Bitboard):
   def isEmpty: Boolean = size == 0
 
   def foreach(f: ScoredMove => Unit): Unit =
@@ -15,10 +8,6 @@ final class MoveList(capacity: Int = 256):
     while i < size do
       f(ScoredMove.fromScore(scores(i)))
       i += 1
-
-  def push(move: ScoredMove): Unit =
-    scores(size) = move.score
-    size += 1
 
   def find(predicate: ScoredMove => Boolean): Option[ScoredMove] =
     var i = 0
@@ -54,3 +43,6 @@ final class MoveList(capacity: Int = 256):
         limit = best
         n += 1
       Some(ScoredMove.fromScore(limit))
+
+object MoveList:
+  val EMPTY: MoveList = MoveList(Array.empty, 0, Bitboard.EMPTY)

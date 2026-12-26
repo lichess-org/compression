@@ -1,6 +1,8 @@
 package org.lichess.compression.game
 
-final private[game] class MoveGenerator(board: Board, king: Square, moves: MoveList):
+import java.util.Arrays
+
+final private[game] class MoveGenerator(board: Board, king: Square):
   private val turn        = board.turn
   private val us          = board.us()
   private val them        = board.them()
@@ -8,8 +10,11 @@ final private[game] class MoveGenerator(board: Board, king: Square, moves: MoveL
   private val pinned      = board.sliderBlockers(king) & us
   private val pawnAttacks = (them & board.pawns).pawnAttacks(!turn)
 
-  // Returns the pieces giving check.
-  def generate(): Bitboard =
+  // Few positions have more legal moves, so this rarely has to grow.
+  private var scores = new Array[Int](64)
+  private var size   = 0
+
+  def generate(): MoveList =
     val checkers = board.attacksTo(king, !turn)
     if checkers.isEmpty then
       genNonKing(~us)
@@ -17,10 +22,15 @@ final private[game] class MoveGenerator(board: Board, king: Square, moves: MoveL
       genCastling()
     else genEvasions(checkers)
     board.epSquare.foreach(genEnPassant)
-    checkers
+    MoveList(scores, size, checkers)
 
   private def push(role: Role, from: Square, to: Square, promotion: Option[Role] = None): Unit =
-    moves.push(ScoredMove(turn, pawnAttacks, role, from, them.contains(to), to, promotion))
+    push(ScoredMove(turn, pawnAttacks, role, from, them.contains(to), to, promotion))
+
+  private def push(move: ScoredMove): Unit =
+    if size == scores.length then scores = Arrays.copyOf(scores, 2 * size)
+    scores(size) = move.score
+    size += 1
 
   // Pinned pieces can move only on the line through the king.
   private def pinLine(from: Square): Bitboard =
@@ -77,7 +87,7 @@ final private[game] class MoveGenerator(board: Board, king: Square, moves: MoveL
   private def genEnPassant(epSquare: Square): Unit =
     for pawn <- board.enPassantCapturers(epSquare) do
       if board.isSafeEnPassant(king, pawn, epSquare) then
-        moves.push(ScoredMove(turn, pawnAttacks, Role.PAWN, pawn, true, epSquare))
+        push(ScoredMove(turn, pawnAttacks, Role.PAWN, pawn, true, epSquare))
 
   private def genKing(mask: Bitboard): Unit =
     for to <- Bitboard.kingAttacks(king) & mask & ~pawnAttacks do

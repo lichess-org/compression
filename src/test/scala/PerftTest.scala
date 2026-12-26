@@ -7,9 +7,8 @@ object PerftTest:
     // Counts the number of paths in the tree of legal moves. Useful for
     // testing performance and comparing to well known numbers.
     if depth >= 1 then
-      val moves = MoveList()
-      board.legalMoves(moves)
-      if depth == 1 then moves.getSize().toLong
+      val moves = board.legalMoves()
+      if depth == 1 then moves.size.toLong
       else
         var sum = 0L
         for move <- moves do
@@ -96,6 +95,12 @@ object PerftTest:
 
   // Test cases generated from:
   // https://marcelk.net/rookie/nostalgia/v3/perft-random.epd
+
+    // Most legal moves in any reachable position
+    // R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - -
+    board = Board(0x300L, 0xcL, 0x42L, 0x8100000000000000L, 0x8421084210800L, 0x21L, 0x810842108421086eL,
+      0x301L, true, 0, 0x0L);
+    assertEqual(perft(board, 1), 218);
 
   def batch0(): Unit =
     // gentest-1
