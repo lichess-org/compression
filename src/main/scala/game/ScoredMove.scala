@@ -37,11 +37,11 @@ object ScoredMove:
     def promotion: Role = if (move >> 26) == 0 then null else Role.fromOrdinal(move >> 26)
 
     // Requires the board before the move.
-    def moveType(board: Board): Int =
+    def moveType(board: Board): MoveType =
       // Castling moves target the own rook.
-      if capture == Bitboard.contains(board.occupied, to) then Move.NORMAL
-      else if capture then Move.EN_PASSANT
-      else Move.CASTLING
+      if capture == Bitboard.contains(board.occupied, to) then MoveType.NORMAL
+      else if capture then MoveType.EN_PASSANT
+      else MoveType.CASTLING
 
     // Requires the board before the move.
     def toMove(board: Board): Move =

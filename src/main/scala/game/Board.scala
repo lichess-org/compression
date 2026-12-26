@@ -96,8 +96,8 @@ final class Board(
 
   def play(move: Move): Unit =
     this.epSquare = 0
-    move.`type` match
-      case Move.NORMAL =>
+    move.moveType match
+      case MoveType.NORMAL =>
         if move.role == Role.PAWN && Math.abs(move.from - move.to) == 16 then
           val theirPawns = them() & this.pawns
           if theirPawns != 0 then
@@ -113,7 +113,7 @@ final class Board(
         discard(move.from)
         put(move.to, this.turn, if move.promotion != null then move.promotion else move.role)
 
-      case Move.CASTLING =>
+      case MoveType.CASTLING =>
         this.castlingRights &= Bitboard.RANKS(if this.turn then 7 else 0)
         val rookTo = Square.combine(if move.to < move.from then Square.D1 else Square.F1, move.to)
         val kingTo = Square.combine(if move.to < move.from then Square.C1 else Square.G1, move.from)
@@ -122,7 +122,7 @@ final class Board(
         put(rookTo, this.turn, Role.ROOK)
         put(kingTo, this.turn, Role.KING)
 
-      case Move.EN_PASSANT =>
+      case MoveType.EN_PASSANT =>
         discard(Square.combine(move.to, move.from))
         discard(move.from)
         put(move.to, this.turn, Role.PAWN)
@@ -330,13 +330,13 @@ final class Board(
 
   private def isSafe(king: Int, move: ScoredMove, blockers: Long): Boolean =
     move.moveType(this) match
-      case Move.NORMAL =>
+      case MoveType.NORMAL =>
         !Bitboard.contains(us() & blockers, move.from) || Square.aligned(move.from, move.to, king)
-      case Move.EN_PASSANT =>
+      case MoveType.EN_PASSANT =>
         var occupied = this.occupied
         occupied ^= (1L << move.from)
         occupied ^= (1L << Square.combine(move.to, move.from))
         occupied |= (1L << move.to)
         (Bitboard.rookAttacks(king, occupied) & them() & (this.rooks ^ this.queens)) == 0 &&
         (Bitboard.bishopAttacks(king, occupied) & them() & (this.bishops ^ this.queens)) == 0
-      case _ => true
+      case MoveType.CASTLING => true

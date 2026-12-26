@@ -111,8 +111,8 @@ object Encoder:
     )
   end decode
 
-  private def san(move: Move, board: Board, legals: MoveList): String = move.`type` match
-    case Move.NORMAL | Move.EN_PASSANT =>
+  private def san(move: Move, board: Board, legals: MoveList): String = move.moveType match
+    case MoveType.NORMAL | MoveType.EN_PASSANT =>
       val builder = StringBuilder(6)
       builder.append(move.role.symbol)
 
@@ -144,10 +144,8 @@ object Encoder:
 
       builder.toString()
 
-    case Move.CASTLING =>
+    case MoveType.CASTLING =>
       if move.from < move.to then "O-O" else "O-O-O"
-
-    case _ => "--"
   end san
 
   private def setHash(buffer: Array[Byte], ply: Int, hash: Int): Unit =

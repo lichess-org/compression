@@ -1,7 +1,10 @@
 package org.lichess.compression.game
 
+enum MoveType:
+  case NORMAL, EN_PASSANT, CASTLING
+
 final class Move(
-    val `type`: Int,
+    val moveType: MoveType,
     val role: Role,
     val from: Int,
     val capture: Boolean,
@@ -11,7 +14,8 @@ final class Move(
 
   def uci(): String =
     val toSquare =
-      if `type` == Move.CASTLING then Square.combine(if to < from then Square.C1 else Square.G1, from) else to
+      if moveType == MoveType.CASTLING then Square.combine(if to < from then Square.C1 else Square.G1, from)
+      else to
     val builder = StringBuilder(if this.promotion == null then 4 else 5)
     builder.append((Square.file(from) + 'a').toChar)
     builder.append((Square.rank(from) + '1').toChar)
@@ -22,9 +26,4 @@ final class Move(
 
   def isZeroing: Boolean = capture || role == Role.PAWN
 
-  def isIrreversible: Boolean = isZeroing || `type` == Move.CASTLING
-
-object Move:
-  val NORMAL     = 0
-  val EN_PASSANT = 1
-  val CASTLING   = 2
+  def isIrreversible: Boolean = isZeroing || moveType == MoveType.CASTLING
