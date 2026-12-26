@@ -71,6 +71,14 @@ final class Board(
     else if Bitboard.contains(this.kings, square) then Role.KING
     else null
 
+  def byRole(role: Role): Long = role match
+    case Role.PAWN   => this.pawns
+    case Role.KNIGHT => this.knights
+    case Role.BISHOP => this.bishops
+    case Role.ROOK   => this.rooks
+    case Role.QUEEN  => this.queens
+    case Role.KING   => this.kings
+
   def whiteAt(square: Int): Boolean =
     Bitboard.contains(this.white, square)
 
@@ -200,7 +208,7 @@ final class Board(
       var targets = Bitboard.KNIGHT_ATTACKS(from) & mask
       while targets != 0 do
         val to = Bitboard.lsb(targets)
-        moves.pushNormal(this, Role.KNIGHT, from, isOccupied(to), to)
+        moves.push(ScoredMove(this, Role.KNIGHT, from, isOccupied(to), to))
         targets &= targets - 1L
       knights &= knights - 1L
 
@@ -210,7 +218,7 @@ final class Board(
       var targets = Bitboard.bishopAttacks(from, this.occupied) & mask
       while targets != 0 do
         val to = Bitboard.lsb(targets)
-        moves.pushNormal(this, Role.BISHOP, from, isOccupied(to), to)
+        moves.push(ScoredMove(this, Role.BISHOP, from, isOccupied(to), to))
         targets &= targets - 1L
       bishops &= bishops - 1L
 
@@ -220,7 +228,7 @@ final class Board(
       var targets = Bitboard.rookAttacks(from, this.occupied) & mask
       while targets != 0 do
         val to = Bitboard.lsb(targets)
-        moves.pushNormal(this, Role.ROOK, from, isOccupied(to), to)
+        moves.push(ScoredMove(this, Role.ROOK, from, isOccupied(to), to))
         targets &= targets - 1L
       rooks &= rooks - 1L
 
@@ -230,7 +238,7 @@ final class Board(
       var targets = Bitboard.queenAttacks(from, this.occupied) & mask
       while targets != 0 do
         val to = Bitboard.lsb(targets)
-        moves.pushNormal(this, Role.QUEEN, from, isOccupied(to), to)
+        moves.push(ScoredMove(this, Role.QUEEN, from, isOccupied(to), to))
         targets &= targets - 1L
       queens &= queens - 1L
 
@@ -238,7 +246,7 @@ final class Board(
     var targets = Bitboard.KING_ATTACKS(king) & mask
     while targets != 0 do
       val to = Bitboard.lsb(targets)
-      if attacksTo(to, !this.turn) == 0 then moves.pushNormal(this, Role.KING, king, isOccupied(to), to)
+      if attacksTo(to, !this.turn) == 0 then moves.push(ScoredMove(this, Role.KING, king, isOccupied(to), to))
       targets &= targets - 1L
 
   private def genEvasions(king: Int, checkers: Long, moves: MoveList): Unit =
@@ -286,22 +294,22 @@ final class Board(
     while doubleMoves != 0 do
       val to   = Bitboard.lsb(doubleMoves)
       val from = to + (if this.turn then -16 else 16)
-      moves.pushNormal(this, Role.PAWN, from, false, to)
+      moves.push(ScoredMove(this, Role.PAWN, from, false, to))
       doubleMoves &= doubleMoves - 1L
 
   private def addPawnMoves(from: Int, capture: Boolean, to: Int, moves: MoveList): Unit =
     if Square.rank(to) == (if this.turn then 7 else 0) then
-      moves.pushPromotion(this, from, capture, to, Role.QUEEN)
-      moves.pushPromotion(this, from, capture, to, Role.KNIGHT)
-      moves.pushPromotion(this, from, capture, to, Role.ROOK)
-      moves.pushPromotion(this, from, capture, to, Role.BISHOP)
-    else moves.pushNormal(this, Role.PAWN, from, capture, to)
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.QUEEN))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.KNIGHT))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.ROOK))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.BISHOP))
+    else moves.push(ScoredMove(this, Role.PAWN, from, capture, to))
 
   private def genEnPassant(moves: MoveList): Unit =
     var pawns = us() & this.pawns & Bitboard.pawnAttacks(!this.turn, this.epSquare)
     while pawns != 0 do
       val pawn = Bitboard.lsb(pawns)
-      moves.pushEnPassant(this, pawn, this.epSquare)
+      moves.push(ScoredMove(this, Role.PAWN, pawn, true, this.epSquare))
       pawns &= pawns - 1L
 
   private def genCastling(king: Int, moves: MoveList): Unit =
@@ -317,11 +325,11 @@ final class Board(
             val sq = Bitboard.lsb(kingPath)
             if attacksTo(sq, !this.turn, this.occupied ^ (1L << king)) != 0 then break
             kingPath &= kingPath - 1L
-          if kingPath == 0 then moves.pushCastle(this, king, rook)
+          if kingPath == 0 then moves.push(ScoredMove(this, Role.KING, king, false, rook))
       rooks &= rooks - 1L
 
-  private def isSafe(king: Int, move: Move, blockers: Long): Boolean =
-    move.`type` match
+  private def isSafe(king: Int, move: ScoredMove, blockers: Long): Boolean =
+    move.moveType(this) match
       case Move.NORMAL =>
         !Bitboard.contains(us() & blockers, move.from) || Square.aligned(move.from, move.to, king)
       case Move.EN_PASSANT =>

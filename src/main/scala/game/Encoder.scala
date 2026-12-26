@@ -52,17 +52,15 @@ object Encoder:
             if matcher.group(5) != null then promotion = charToRole(matcher.group(5).charAt(0))
 
       board.legalMoves(legals)
+      val candidates = from & board.us() & board.byRole(role)
       legals.find(legal =>
-        legal.role == role && legal.to == to && legal.promotion == promotion && Bitboard.contains(
-          from,
-          legal.from
-        )
+        legal.to == to && legal.promotion == promotion && Bitboard.contains(candidates, legal.from)
       ) match
         case None =>
           return null
         case Some(move) =>
           Huffman.write(legals.rank(move), writer)
-          board.play(move)
+          board.play(move.toMove(board))
 
     writer.toArray()
   end encode
@@ -93,8 +91,8 @@ object Encoder:
 
       if i < plies then
         val rank = Huffman.read(reader)
-        val move = legals.selectRank(rank)
-        output(i) = san(move, legals)
+        val move = legals.selectRank(rank).toMove(board)
+        output(i) = san(move, board, legals)
         board.play(move)
 
         if move.isZeroing then lastZeroingPly = i
@@ -113,7 +111,7 @@ object Encoder:
     )
   end decode
 
-  private def san(move: Move, legals: MoveList): String = move.`type` match
+  private def san(move: Move, board: Board, legals: MoveList): String = move.`type` match
     case Move.NORMAL | Move.EN_PASSANT =>
       val builder = StringBuilder(6)
       builder.append(move.role.symbol)
@@ -123,9 +121,10 @@ object Encoder:
         var rank   = false
         var others = 0L
 
+        val candidates = board.byRole(move.role) & ~(1L << move.from)
         for i <- 0 until legals.getSize() do
           val other = legals.get(i)
-          if other.role == move.role && other.to == move.to && other.from != move.from then
+          if other.to == move.to && Bitboard.contains(candidates, other.from) then
             others |= 1L << other.from
 
         if others != 0 then

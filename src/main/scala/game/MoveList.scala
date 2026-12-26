@@ -1,51 +1,46 @@
 package org.lichess.compression.game
 
 final class MoveList(capacity: Int = 256):
-  private final val buffer = Array.tabulate(capacity)(_ => Move())
-  private final val scores = Array.ofDim[Int](capacity)
-  private var size         = 0
+  private val scores = new Array[Int](capacity)
+  private var size   = 0
 
   def clear(): Unit = size = 0
 
   def getSize(): Int = size
 
-  def get(i: Int): Move =
-    require(i < size)
-    buffer(i)
-
   def isEmpty: Boolean = size == 0
 
-  def pushNormal(board: Board, role: Role, from: Int, capture: Boolean, to: Int): Unit =
-    buffer(size).set(board, Move.NORMAL, role, from, capture, to, null)
-    finalizePush()
+  def get(i: Int): ScoredMove =
+    require(i < size)
+    ScoredMove.fromScore(scores(i))
 
-  def pushPromotion(board: Board, from: Int, capture: Boolean, to: Int, promotion: Role): Unit =
-    buffer(size).set(board, Move.NORMAL, Role.PAWN, from, capture, to, promotion)
-    finalizePush()
-
-  def pushCastle(board: Board, king: Int, rook: Int): Unit =
-    buffer(size).set(board, Move.CASTLING, Role.KING, king, false, rook, null)
-    finalizePush()
-
-  def pushEnPassant(board: Board, capturer: Int, to: Int): Unit =
-    buffer(size).set(board, Move.EN_PASSANT, Role.PAWN, capturer, true, to, null)
-    finalizePush()
-
-  private def finalizePush(): Unit =
-    scores(size) = buffer(size).score
+  def push(move: ScoredMove): Unit =
+    scores(size) = move.score
     size += 1
 
-  def find(predicate: Move => Boolean): Option[Move] =
+  def find(predicate: ScoredMove => Boolean): Option[ScoredMove] =
     var i = 0
     while i < size do
-      if predicate(buffer(i)) then return Some(buffer(i))
+      val move = ScoredMove.fromScore(scores(i))
+      if predicate(move) then return Some(move)
       i += 1
     None
 
-  def exists(predicate: Move => Boolean): Boolean =
-    buffer.view.take(size).exists(predicate)
+  def exists(predicate: ScoredMove => Boolean): Boolean =
+    find(predicate).isDefined
 
-  def rank(move: Move): Int =
+  def retain(predicate: ScoredMove => Boolean): Unit =
+    var retained = 0
+    var i        = 0
+    while i < size do
+      val score = scores(i)
+      if predicate(ScoredMove.fromScore(score)) then
+        scores(retained) = score
+        retained += 1
+      i += 1
+    size = retained
+
+  def rank(move: ScoredMove): Int =
     // The number of moves with a higher score, without branches.
     var rank = 0
     var i    = 0
@@ -54,20 +49,7 @@ final class MoveList(capacity: Int = 256):
       i += 1
     rank
 
-  def retain(predicate: Move => Boolean): Unit =
-    var i = 0
-    while i < size do
-      if predicate(buffer(i)) then i += 1
-      else swapRemove(i)
-
-  private def swapRemove(i: Int): Unit =
-    size -= 1
-    val tmp = buffer(i)
-    buffer(i) = buffer(size)
-    buffer(size) = tmp
-    scores(i) = scores(size)
-
-  def selectRank(rank: Int): Move =
+  def selectRank(rank: Int): ScoredMove =
     require(rank < size)
     // Repeatedly find the next lower score.
     var limit = Int.MaxValue
@@ -82,13 +64,4 @@ final class MoveList(capacity: Int = 256):
         i += 1
       limit = best
       n += 1
-    var index = 0
-    while scores(index) != limit do index += 1
-    buffer(index)
-
-  def pretty(): String =
-    val builder = StringBuilder()
-    for i <- 0 until size do
-      val m = buffer(i)
-      builder.append(s"${m.uci()} ")
-    builder.toString()
+    ScoredMove.fromScore(limit)

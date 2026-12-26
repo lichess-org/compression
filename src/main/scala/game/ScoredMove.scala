@@ -1,0 +1,72 @@
+package org.lichess.compression.game
+
+// Scores are positive and unique in each position, and allow efficiently
+// deriving the respective move.
+opaque type ScoredMove = Int
+
+object ScoredMove:
+  def apply(
+      board: Board,
+      role: Role,
+      from: Int,
+      capture: Boolean,
+      to: Int,
+      promotion: Role = null
+  ): ScoredMove =
+    val defendingPawns = Bitboard.pawnAttacks(board.turn, to) & board.pawns & board.them()
+    val moveValue      = pieceValue(board, role, to) - pieceValue(board, role, from)
+
+    (if promotion == null then 0 else promotion.index << 26) +
+      (if capture then 1 << 25 else 0) +
+      ((if defendingPawns == 0 then 6 else 5 - role.index) << 22) +
+      (512 + moveValue << 12) +
+      (to << 6) +
+      from
+
+  def fromScore(score: Int): ScoredMove = score
+
+  extension (move: ScoredMove)
+    def score: Int = move
+
+    def from: Int = move & 63
+
+    def to: Int = (move >> 6) & 63
+
+    def capture: Boolean = (move & (1 << 25)) != 0
+
+    def promotion: Role = if (move >> 26) == 0 then null else Role.fromOrdinal(move >> 26)
+
+    // Requires the board before the move.
+    def moveType(board: Board): Int =
+      // Castling moves target the own rook.
+      if capture == Bitboard.contains(board.occupied, to) then Move.NORMAL
+      else if capture then Move.EN_PASSANT
+      else Move.CASTLING
+
+    // Requires the board before the move.
+    def toMove(board: Board): Move =
+      Move(moveType(board), board.roleAt(from), from, capture, to, promotion)
+
+  private def pieceValue(board: Board, role: Role, square: Int): Int =
+    PSQT(role.index)(if board.turn then Square.mirror(square) else square)
+
+  private val PSQT: Array[Array[Int]] = Array(
+    Array(0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10,
+      25, 25, 10, 5, 5, 0, 0, 0, 20, 21, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -31, -31, 10, 10,
+      5, 0, 0, 0, 0, 0, 0, 0, 0),
+    Array(-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0,
+      -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 11, 5, -30,
+      -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50),
+    Array(-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10,
+      -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5,
+      0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20),
+    Array(0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0,
+      0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0,
+      0, 0),
+    Array(-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0,
+      5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20,
+      -10, -10, -5, -5, -10, -10, -20),
+    Array(-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50,
+      -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10,
+      -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 0, 30, 10, 0, 0, 10, 30, 0)
+  )
