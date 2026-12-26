@@ -9,7 +9,7 @@ object ZobristHash:
     var occupied = board.occupied
     while occupied != 0 do
       val sq = Bitboard.lsb(occupied)
-      hash ^= hashPiece(sq, board.whiteAt(sq), board.roleAt(sq))
+      board.roleAt(sq).foreach(role => hash ^= hashPiece(sq, board.whiteAt(sq), role))
       occupied &= occupied - 1L
     hash
 

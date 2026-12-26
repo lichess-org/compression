@@ -49,19 +49,20 @@ final class MoveList(capacity: Int = 256):
       i += 1
     rank
 
-  def selectRank(rank: Int): ScoredMove =
-    require(rank < size)
-    // Repeatedly find the next lower score.
-    var limit = Int.MaxValue
-    var n     = 0
-    while n <= rank do
-      var best = 0
-      var i    = 0
-      while i < size do
-        val score = scores(i)
-        // Scores are positive. Zero unless score < limit.
-        best = Math.max(best, score & ((score - limit) >> 31))
-        i += 1
-      limit = best
-      n += 1
-    ScoredMove.fromScore(limit)
+  def selectRank(rank: Int): Option[ScoredMove] =
+    if rank >= size then None
+    else
+      // Repeatedly find the next lower score.
+      var limit = Int.MaxValue
+      var n     = 0
+      while n <= rank do
+        var best = 0
+        var i    = 0
+        while i < size do
+          val score = scores(i)
+          // Scores are positive. Zero unless score < limit.
+          best = Math.max(best, score & ((score - limit) >> 31))
+          i += 1
+        limit = best
+        n += 1
+      Some(ScoredMove.fromScore(limit))

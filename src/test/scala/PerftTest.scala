@@ -12,9 +12,8 @@ object PerftTest:
       if depth == 1 then moves.getSize().toLong
       else
         (0 until moves.getSize()).foldLeft(0L) { (sum, i) =>
-          val move         = moves.get(i).toMove(board)
           val child: Board = board.copy()
-          child.play(move)
+          moves.get(i).toMove(board).foreach(child.play)
           sum + perft(child, depth - 1)
         }
     else 1

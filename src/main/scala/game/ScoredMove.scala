@@ -11,12 +11,12 @@ object ScoredMove:
       from: Int,
       capture: Boolean,
       to: Int,
-      promotion: Role = null
+      promotion: Option[Role] = None
   ): ScoredMove =
     val defendingPawns = Bitboard.pawnAttacks(board.turn, to) & board.pawns & board.them()
     val moveValue      = pieceValue(board, role, to) - pieceValue(board, role, from)
 
-    (if promotion == null then 0 else promotion.index << 26) +
+    (promotion.fold(0)(_.index) << 26) +
       (if capture then 1 << 25 else 0) +
       ((if defendingPawns == 0 then 6 else 5 - role.index) << 22) +
       (512 + moveValue << 12) +
@@ -34,7 +34,7 @@ object ScoredMove:
 
     def capture: Boolean = (move & (1 << 25)) != 0
 
-    def promotion: Role = if (move >> 26) == 0 then null else Role.fromOrdinal(move >> 26)
+    def promotion: Option[Role] = Option.when((move >> 26) != 0)(Role.fromOrdinal(move >> 26))
 
     // Requires the board before the move.
     def moveType(board: Board): MoveType =
@@ -44,8 +44,8 @@ object ScoredMove:
       else MoveType.CASTLING
 
     // Requires the board before the move.
-    def toMove(board: Board): Move =
-      Move(moveType(board), board.roleAt(from), from, capture, to, promotion)
+    def toMove(board: Board): Option[Move] =
+      board.roleAt(from).map(role => Move(moveType(board), role, from, capture, to, promotion))
 
   private def pieceValue(board: Board, role: Role, square: Int): Int =
     PSQT(role.index)(if board.turn then Square.mirror(square) else square)

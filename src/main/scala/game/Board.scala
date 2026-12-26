@@ -1,7 +1,7 @@
 package org.lichess.compression.game
 
+import scala.annotation.tailrec
 import scala.collection.mutable.HashMap
-import scala.util.control.Breaks.{ break, breakable }
 
 final class Board(
     var pawns: Long = 0xff00000000ff00L,
@@ -30,9 +30,8 @@ final class Board(
     Bitboard.contains(this.occupied, square)
 
   private def discard(square: Int): Unit =
-    if isOccupied(square) then
+    roleAt(square).foreach: role =>
       val mask = 1L << square
-      val role = roleAt(square)
       role match
         case Role.PAWN   => this.pawns ^= mask
         case Role.KNIGHT => this.knights ^= mask
@@ -62,14 +61,14 @@ final class Board(
     this.occupied ^= mask
     this.incrementalHash ^= ZobristHash.hashPiece(square, color, role)
 
-  def roleAt(square: Int): Role =
-    if Bitboard.contains(this.pawns, square) then Role.PAWN
-    else if Bitboard.contains(this.knights, square) then Role.KNIGHT
-    else if Bitboard.contains(this.bishops, square) then Role.BISHOP
-    else if Bitboard.contains(this.rooks, square) then Role.ROOK
-    else if Bitboard.contains(this.queens, square) then Role.QUEEN
-    else if Bitboard.contains(this.kings, square) then Role.KING
-    else null
+  def roleAt(square: Int): Option[Role] =
+    if Bitboard.contains(this.pawns, square) then Some(Role.PAWN)
+    else if Bitboard.contains(this.knights, square) then Some(Role.KNIGHT)
+    else if Bitboard.contains(this.bishops, square) then Some(Role.BISHOP)
+    else if Bitboard.contains(this.rooks, square) then Some(Role.ROOK)
+    else if Bitboard.contains(this.queens, square) then Some(Role.QUEEN)
+    else if Bitboard.contains(this.kings, square) then Some(Role.KING)
+    else None
 
   def byRole(role: Role): Long = role match
     case Role.PAWN   => this.pawns
@@ -90,7 +89,7 @@ final class Board(
     var occupied = this.occupied
     while occupied != 0 do
       val sq = Bitboard.lsb(occupied)
-      map.put(sq, Piece(whiteAt(sq), roleAt(sq)))
+      roleAt(sq).foreach(role => map.put(sq, Piece(whiteAt(sq), role)))
       occupied &= occupied - 1L
     map.toMap
 
@@ -111,7 +110,7 @@ final class Board(
           if move.capture then this.castlingRights &= ~(1L << move.to)
 
         discard(move.from)
-        put(move.to, this.turn, if move.promotion != null then move.promotion else move.role)
+        put(move.to, this.turn, move.promotion.getOrElse(move.role))
 
       case MoveType.CASTLING =>
         this.castlingRights &= Bitboard.RANKS(if this.turn then 7 else 0)
@@ -170,6 +169,13 @@ final class Board(
         Bitboard.KNIGHT_ATTACKS(sq) & this.knights |
         Bitboard.KING_ATTACKS(sq) & this.kings |
         Bitboard.pawnAttacks(!attacker, sq) & this.pawns
+    )
+
+  @tailrec
+  private def anyAttacked(squares: Long, attacker: Boolean, occupied: Long): Boolean =
+    squares != 0 && (
+      attacksTo(Bitboard.lsb(squares), attacker, occupied) != 0 ||
+        anyAttacked(squares & (squares - 1L), attacker, occupied)
     )
 
   def legalMoves(moves: MoveList): Unit =
@@ -299,10 +305,10 @@ final class Board(
 
   private def addPawnMoves(from: Int, capture: Boolean, to: Int, moves: MoveList): Unit =
     if Square.rank(to) == (if this.turn then 7 else 0) then
-      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.QUEEN))
-      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.KNIGHT))
-      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.ROOK))
-      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Role.BISHOP))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.QUEEN)))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.KNIGHT)))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.ROOK)))
+      moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.BISHOP)))
     else moves.push(ScoredMove(this, Role.PAWN, from, capture, to))
 
   private def genEnPassant(moves: MoveList): Unit =
@@ -318,14 +324,10 @@ final class Board(
       val rook = Bitboard.lsb(rooks)
       val path = Bitboard.BETWEEN(king)(rook)
       if (path & this.occupied) == 0 then
-        val kingTo   = Square.combine(if rook < king then Square.C1 else Square.G1, king)
-        var kingPath = Bitboard.BETWEEN(king)(kingTo) | (1L << kingTo) | (1L << king)
-        breakable:
-          while kingPath != 0 do
-            val sq = Bitboard.lsb(kingPath)
-            if attacksTo(sq, !this.turn, this.occupied ^ (1L << king)) != 0 then break
-            kingPath &= kingPath - 1L
-          if kingPath == 0 then moves.push(ScoredMove(this, Role.KING, king, false, rook))
+        val kingTo = Square.combine(if rook < king then Square.C1 else Square.G1, king)
+        val kingPath = Bitboard.BETWEEN(king)(kingTo) | (1L << kingTo) | (1L << king)
+        if !anyAttacked(kingPath, !this.turn, this.occupied ^ (1L << king)) then
+          moves.push(ScoredMove(this, Role.KING, king, false, rook))
       rooks &= rooks - 1L
 
   private def isSafe(king: Int, move: ScoredMove, blockers: Long): Boolean =

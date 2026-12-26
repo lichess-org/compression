@@ -10,6 +10,9 @@ enum Role(val index: Int, val symbol: String):
   case QUEEN  extends Role(4, "Q")
   case KING   extends Role(5, "K")
 
+object Role:
+  def fromSymbol(symbol: String): Option[Role] = values.find(_.symbol == symbol)
+
 object Square:
   val A1 = 0
   val C1 = 2
