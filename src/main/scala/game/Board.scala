@@ -141,7 +141,7 @@ final class Board(
   private def getKing(color: Color): Option[Square] =
     (this.kings & byColor(color)).first
 
-  private[game] def sliderBlockers(king: Square): Bitboard =
+  def sliderBlockers(king: Square): Bitboard =
     val snipers = them() & (
       Bitboard.rookAttacks(king, Bitboard.EMPTY) & (this.rooks ^ this.queens) |
         Bitboard.bishopAttacks(king, Bitboard.EMPTY) & (this.bishops ^ this.queens)
@@ -153,10 +153,10 @@ final class Board(
       if !between.moreThanOne then blockers |= between
     blockers
 
-  private[game] def attacksTo(sq: Square, attacker: Color): Bitboard =
+  def attacksTo(sq: Square, attacker: Color): Bitboard =
     attacksTo(sq, attacker, this.occupied)
 
-  private[game] def attacksTo(sq: Square, attacker: Color, occupied: Bitboard): Bitboard =
+  def attacksTo(sq: Square, attacker: Color, occupied: Bitboard): Bitboard =
     byColor(attacker) & (
       Bitboard.rookAttacks(sq, occupied) & (this.rooks ^ this.queens) |
         Bitboard.bishopAttacks(sq, occupied) & (this.bishops ^ this.queens) |
@@ -175,10 +175,10 @@ final class Board(
       if !enPassantCapturers(epSquare).forall(!isSafeEnPassant(king, _, epSquare))
     yield epSquare
 
-  private[game] def enPassantCapturers(epSquare: Square): Bitboard =
+  def enPassantCapturers(epSquare: Square): Bitboard =
     us() & this.pawns & Bitboard.pawnAttacks(!this.turn, epSquare)
 
-  private[game] def isSafeEnPassant(king: Square, from: Square, to: Square): Boolean =
+  def isSafeEnPassant(king: Square, from: Square, to: Square): Boolean =
     val captured = to.withRankOf(from)
     val occupied =
       this.occupied ^ Bitboard.fromSquare(from) ^ Bitboard.fromSquare(captured) | Bitboard.fromSquare(to)

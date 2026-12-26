@@ -2,7 +2,7 @@ package org.lichess.compression.game
 
 import java.util.Arrays
 
-final private[game] class MoveGenerator(board: Board, king: Square):
+final class MoveGenerator(board: Board, king: Square):
   private val turn        = board.turn
   private val us          = board.us()
   private val them        = board.them()
