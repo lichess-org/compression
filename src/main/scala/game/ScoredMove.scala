@@ -48,7 +48,7 @@ object ScoredMove:
       board.roleAt(from).map(role => Move(moveType(board), role, from, capture, to, promotion))
 
   private def pieceValue(board: Board, role: Role, square: Square): Int =
-    PSQT(role.index)((if board.turn then square.mirror else square).value)
+    PSQT(role.index)(board.turn.fold(square.mirror, square).value)
 
   private val PSQT: Array[Array[Int]] = Array(
     Array(0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10,

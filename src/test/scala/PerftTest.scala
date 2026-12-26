@@ -41,7 +41,7 @@ object PerftTest:
       Bitboard(kings),
       Bitboard(white),
       Bitboard(black),
-      turn,
+      if turn then Color.WHITE else Color.BLACK,
       Option.when(epSquare != 0)(Square(epSquare)),
       Bitboard(castlingRights)
     )

@@ -103,8 +103,8 @@ object Bitboard:
   def queenAttacks(square: Square, occupied: Bitboard): Bitboard =
     bishopAttacks(square, occupied) ^ rookAttacks(square, occupied)
 
-  def pawnAttacks(white: Boolean, square: Square): Bitboard =
-    if white then WHITE_PAWN_ATTACKS(square.value) else BLACK_PAWN_ATTACKS(square.value)
+  def pawnAttacks(color: Color, square: Square): Bitboard =
+    color.fold(WHITE_PAWN_ATTACKS, BLACK_PAWN_ATTACKS)(square.value)
 
   extension (b: Bitboard)
     def value: Long = b
@@ -113,8 +113,8 @@ object Bitboard:
     def |(other: Bitboard): Bitboard = b | other
     def ^(other: Bitboard): Bitboard = b ^ other
     def unary_~ : Bitboard           = ~b
-    def <<(shift: Int): Bitboard     = b << shift
-    def >>>(shift: Int): Bitboard    = b >>> shift
+
+    def forward(color: Color): Bitboard = color.fold(b << 8, b >>> 8)
 
     def isEmpty: Boolean = b == 0
 

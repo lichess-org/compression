@@ -1,6 +1,6 @@
 package org.lichess.compression.game
 
-case class Piece(white: Boolean, role: Role)
+case class Piece(color: Color, role: Role)
 
 enum Role(val index: Int, val symbol: String):
   case PAWN   extends Role(0, "")

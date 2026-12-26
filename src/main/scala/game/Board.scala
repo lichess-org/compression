@@ -11,7 +11,7 @@ final class Board(
     var kings: Bitboard = Bitboard(0x1000000000000010L),
     var white: Bitboard = Bitboard(0xffffL),
     var black: Bitboard = Bitboard(0xffff000000000000L),
-    var turn: Boolean = true,
+    var turn: Color = Color.WHITE,
     var epSquare: Option[Square] = None,
     var castlingRights: Bitboard = Bitboard(0x8100000000000081L)
 ):
@@ -38,13 +38,13 @@ final class Board(
         case Role.ROOK   => this.rooks ^= mask
         case Role.QUEEN  => this.queens ^= mask
         case Role.KING   => this.kings ^= mask
-      val color = whiteAt(square)
-      if color then this.white ^= mask else this.black ^= mask
+      val color = Color.fromWhite(this.white.contains(square))
+      color.fold(this.white ^= mask, this.black ^= mask)
 
       this.occupied ^= mask
       this.incrementalHash ^= ZobristHash.hashPiece(square, color, role)
 
-  private def put(square: Square, color: Boolean, role: Role): Unit =
+  private def put(square: Square, color: Color, role: Role): Unit =
     discard(square)
     val mask = Bitboard.fromSquare(square)
     role match
@@ -55,7 +55,7 @@ final class Board(
       case Role.QUEEN  => this.queens ^= mask
       case Role.KING   => this.kings ^= mask
 
-    if color then this.white ^= mask else this.black ^= mask
+    color.fold(this.white ^= mask, this.black ^= mask)
 
     this.occupied ^= mask
     this.incrementalHash ^= ZobristHash.hashPiece(square, color, role)
@@ -77,15 +77,23 @@ final class Board(
     case Role.QUEEN  => this.queens
     case Role.KING   => this.kings
 
-  def whiteAt(square: Square): Boolean =
-    this.white.contains(square)
+  def colorAt(square: Square): Option[Color] =
+    if this.white.contains(square) then Some(Color.WHITE)
+    else if this.black.contains(square) then Some(Color.BLACK)
+    else None
+
+  def pieceAt(square: Square): Option[Piece] =
+    for
+      color <- colorAt(square)
+      role  <- roleAt(square)
+    yield Piece(color, role)
 
   def zobristHash(): Int =
     this.incrementalHash ^ ZobristHash.hashCastling(this) ^ ZobristHash.hashEnPassant(this)
 
   def pieceMap(): Map[Square, Piece] =
     val map = HashMap[Square, Piece]()
-    for sq <- this.occupied do roleAt(sq).foreach(role => map.put(sq, Piece(whiteAt(sq), role)))
+    for sq <- this.occupied do pieceAt(sq).foreach(map.put(sq, _))
     map.toMap
 
   def play(move: Move): Unit =
@@ -95,11 +103,11 @@ final class Board(
         if move.role == Role.PAWN && Math.abs(move.from.rank - move.to.rank) == 2 then
           val theirPawns = them() & this.pawns
           if theirPawns.nonEmpty then
-            val sq = move.from.offset(if this.turn then 8 else -8)
+            val sq = move.from.forward(this.turn)
             if (Bitboard.pawnAttacks(this.turn, sq) & theirPawns).nonEmpty then this.epSquare = Some(sq)
 
         if this.castlingRights.nonEmpty then
-          if move.role == Role.KING then this.castlingRights &= Bitboard.RANKS(if this.turn then 7 else 0)
+          if move.role == Role.KING then this.castlingRights &= Bitboard.RANKS((!this.turn).backRank)
           else if move.role == Role.ROOK then this.castlingRights &= ~Bitboard.fromSquare(move.from)
 
           if move.capture then this.castlingRights &= ~Bitboard.fromSquare(move.to)
@@ -108,7 +116,7 @@ final class Board(
         put(move.to, this.turn, move.promotion.getOrElse(move.role))
 
       case MoveType.CASTLING =>
-        this.castlingRights &= Bitboard.RANKS(if this.turn then 7 else 0)
+        this.castlingRights &= Bitboard.RANKS((!this.turn).backRank)
         val rookTo = (if move.to < move.from then Square.D1 else Square.F1).withRankOf(move.to)
         val kingTo = (if move.to < move.from then Square.C1 else Square.G1).withRankOf(move.from)
         discard(move.from)
@@ -130,11 +138,11 @@ final class Board(
   def them(): Bitboard =
     byColor(!this.turn)
 
-  def byColor(white: Boolean): Bitboard =
-    if white then this.white else this.black
+  def byColor(color: Color): Bitboard =
+    color.fold(this.white, this.black)
 
-  private def getKing(white: Boolean): Option[Square] =
-    (this.kings & byColor(white)).first
+  private def getKing(color: Color): Option[Square] =
+    (this.kings & byColor(color)).first
 
   private def sliderBlockers(king: Square): Bitboard =
     val snipers = them() & (
@@ -151,10 +159,10 @@ final class Board(
   def isCheck(): Boolean =
     getKing(this.turn).exists(attacksTo(_, !this.turn).nonEmpty)
 
-  private def attacksTo(sq: Square, attacker: Boolean): Bitboard =
+  private def attacksTo(sq: Square, attacker: Color): Bitboard =
     attacksTo(sq, attacker, this.occupied)
 
-  private def attacksTo(sq: Square, attacker: Boolean, occupied: Bitboard): Bitboard =
+  private def attacksTo(sq: Square, attacker: Color, occupied: Bitboard): Bitboard =
     byColor(attacker) & (
       Bitboard.rookAttacks(sq, occupied) & (this.rooks ^ this.queens) |
         Bitboard.bishopAttacks(sq, occupied) & (this.bishops ^ this.queens) |
@@ -232,23 +240,20 @@ final class Board(
       to   <- Bitboard.pawnAttacks(this.turn, from) & them() & mask
     do addPawnMoves(from, true, to, moves)
 
-    val singleMoves =
-      ~this.occupied & (if this.turn then (this.white & this.pawns) << 8 else (this.black & this.pawns) >>> 8)
+    val singleMoves = ~this.occupied & (us() & this.pawns).forward(this.turn)
     val doubleMoves =
-      ~this.occupied & (if this.turn then singleMoves << 8 else singleMoves >>> 8) & Bitboard.RANKS(
-        if this.turn then 3 else 4
-      )
+      ~this.occupied & singleMoves.forward(this.turn) & Bitboard.RANKS(this.turn.fold(3, 4))
 
     for to <- singleMoves & mask do
-      val from = to.offset(if this.turn then -8 else 8)
+      val from = to.forward(!this.turn)
       addPawnMoves(from, false, to, moves)
 
     for to <- doubleMoves & mask do
-      val from = to.offset(if this.turn then -16 else 16)
+      val from = to.forward(!this.turn).forward(!this.turn)
       moves.push(ScoredMove(this, Role.PAWN, from, false, to))
 
   private def addPawnMoves(from: Square, capture: Boolean, to: Square, moves: MoveList): Unit =
-    if to.rank == (if this.turn then 7 else 0) then
+    if to.rank == (!this.turn).backRank then
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.QUEEN)))
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.KNIGHT)))
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.ROOK)))
@@ -260,7 +265,7 @@ final class Board(
       moves.push(ScoredMove(this, Role.PAWN, pawn, true, epSquare))
 
   private def genCastling(king: Square, moves: MoveList): Unit =
-    for rook <- this.castlingRights & Bitboard.RANKS(if this.turn then 0 else 7) do
+    for rook <- this.castlingRights & Bitboard.RANKS(this.turn.backRank) do
       val path = Bitboard.between(king, rook)
       if (path & this.occupied).isEmpty then
         val kingTo   = (if rook < king then Square.C1 else Square.G1).withRankOf(king)

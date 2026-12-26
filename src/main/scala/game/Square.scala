@@ -33,6 +33,8 @@ object Square:
 
     def offset(delta: Int): Square = square + delta
 
+    def forward(color: Color): Square = square + color.fold(8, -8)
+
     def mirror: Square = square ^ 0x38
 
     def withRankOf(other: Square): Square = Square(square.file, other.rank)
