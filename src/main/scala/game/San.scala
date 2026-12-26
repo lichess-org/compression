@@ -5,26 +5,53 @@ enum San:
   case Castling(kingSide: Boolean)
 
 object San:
-  private val SAN_RE =
-    "([NBKRQ])?([a-h])?([1-8])?x?([a-h])([1-8])(?:=([NBRQK]))?[\\+#]?".r.unanchored
-
   def parse(san: String): Option[San] =
     if san.startsWith("O-O-O") then Some(Castling(kingSide = false))
     else if san.startsWith("O-O") then Some(Castling(kingSide = true))
+    else parseNormal(san)
+
+  private def parseNormal(san: String): Option[San] =
+    // Parse from the end, because the target square is the only mandatory part.
+    var len = san.length
+    while len > 0 && "+#!?".indexOf(san.charAt(len - 1)) >= 0 do len -= 1
+
+    val hasPromotion = len >= 2 && san.charAt(len - 2) == '='
+    val promotion    = if hasPromotion then charToRole(san.charAt(len - 1)) else None
+    if hasPromotion then len -= 2
+
+    if hasPromotion && promotion.isEmpty then None
+    else if len < 2 || !isRank(san.charAt(len - 1)) || !isFile(san.charAt(len - 2)) then None
     else
-      san match
-        case SAN_RE(role, fromFile, fromRank, toFile, toRank, promotion) =>
-          Some(
-            Normal(
-              Option(role).flatMap(Role.fromSymbol).getOrElse(Role.PAWN),
-              Option(fromFile).fold(Bitboard.ALL)(file => Bitboard.FILES(fileIndex(file))) &
-                Option(fromRank).fold(Bitboard.ALL)(rank => Bitboard.RANKS(rankIndex(rank))),
-              Square(fileIndex(toFile), rankIndex(toRank)),
-              Option(promotion).flatMap(Role.fromSymbol)
-            )
-          )
+      val to = Square(fileIndex(san.charAt(len - 2)), rankIndex(san.charAt(len - 1)))
+      len -= 2
+
+      if len > 0 && san.charAt(len - 1) == 'x' then len -= 1
+
+      var from = Bitboard.ALL
+      if len > 0 && isRank(san.charAt(len - 1)) then
+        from &= Bitboard.RANKS(rankIndex(san.charAt(len - 1)))
+        len -= 1
+      if len > 0 && isFile(san.charAt(len - 1)) then
+        from &= Bitboard.FILES(fileIndex(san.charAt(len - 1)))
+        len -= 1
+
+      len match
+        case 0 => Some(Normal(Role.PAWN, from, to, promotion))
+        case 1 => charToRole(san.charAt(0)).map(Normal(_, from, to, promotion))
         case _ => None
 
-  private def fileIndex(file: String): Int = file.charAt(0) - 'a'
+  private def isFile(c: Char): Boolean = 'a' <= c && c <= 'h'
 
-  private def rankIndex(rank: String): Int = rank.charAt(0) - '1'
+  private def isRank(c: Char): Boolean = '1' <= c && c <= '8'
+
+  private def fileIndex(file: Char): Int = file - 'a'
+
+  private def rankIndex(rank: Char): Int = rank - '1'
+
+  private def charToRole(c: Char): Option[Role] = c match
+    case 'N' => Some(Role.KNIGHT)
+    case 'B' => Some(Role.BISHOP)
+    case 'R' => Some(Role.ROOK)
+    case 'Q' => Some(Role.QUEEN)
+    case 'K' => Some(Role.KING)
+    case _   => None
