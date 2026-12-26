@@ -33,7 +33,7 @@ object Encoder:
     case San.Normal(role, from, to, promotion) =>
       val candidates = from & board.us() & board.byRole(role)
       legals.find(legal =>
-        legal.to == to && legal.promotion == promotion && Bitboard.contains(candidates, legal.from)
+        legal.to == to && legal.promotion == promotion && candidates.contains(legal.from)
       )
     case San.Castling(kingSide) =>
       legals.find(legal =>
@@ -97,17 +97,17 @@ object Encoder:
       if move.role != Role.PAWN then
         var file   = false
         var rank   = false
-        var others = 0L
+        var others = Bitboard.EMPTY
 
-        val candidates = board.byRole(move.role) & ~(1L << move.from)
+        val candidates = board.byRole(move.role) & ~Bitboard.fromSquare(move.from)
         for i <- 0 until legals.getSize() do
           val other = legals.get(i)
-          if other.to == move.to && Bitboard.contains(candidates, other.from) then
-            others |= 1L << other.from
+          if other.to == move.to && candidates.contains(other.from) then
+            others |= Bitboard.fromSquare(other.from)
 
-        if others != 0 then
-          if (others & Bitboard.RANKS(Square.rank(move.from))) != 0 then file = true
-          if (others & Bitboard.FILES(Square.file(move.from))) != 0 then rank = true
+        if others.nonEmpty then
+          if (others & Bitboard.RANKS(Square.rank(move.from))).nonEmpty then file = true
+          if (others & Bitboard.FILES(Square.file(move.from))).nonEmpty then rank = true
           else file = true
 
         if file then builder.append((Square.file(move.from) + 'a').toChar)

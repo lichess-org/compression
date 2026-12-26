@@ -18,6 +18,33 @@ object PerftTest:
         }
     else 1
 
+  private def Board(
+      pawns: Long,
+      knights: Long,
+      bishops: Long,
+      rooks: Long,
+      queens: Long,
+      kings: Long,
+      white: Long,
+      black: Long,
+      turn: Boolean,
+      epSquare: Int,
+      castlingRights: Long
+  ): Board =
+    new Board(
+      Bitboard(pawns),
+      Bitboard(knights),
+      Bitboard(bishops),
+      Bitboard(rooks),
+      Bitboard(queens),
+      Bitboard(kings),
+      Bitboard(white),
+      Bitboard(black),
+      turn,
+      epSquare,
+      Bitboard(castlingRights)
+    )
+
   private def assertEqual(lhs: Long, rhs: Long): Unit =
     if lhs != rhs then throw RuntimeException("perft test failed")
 

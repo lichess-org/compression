@@ -5,12 +5,9 @@ object ZobristHash:
     hashPieces(board) ^ hashCastling(board) ^ hashTurn(board) ^ hashEnPassant(board)
 
   def hashPieces(board: Board): Int =
-    var hash     = 0
-    var occupied = board.occupied
-    while occupied != 0 do
-      val sq = Bitboard.lsb(occupied)
+    var hash = 0
+    for sq <- board.occupied do
       board.roleAt(sq).foreach(role => hash ^= hashPiece(sq, board.whiteAt(sq), role))
-      occupied &= occupied - 1L
     hash
 
   def hashPiece(square: Int, color: Boolean, role: Role): Int =
@@ -20,10 +17,10 @@ object ZobristHash:
   def hashCastling(board: Board): Int =
     var hash = 0
     val cr   = board.castlingRights
-    if Bitboard.contains(cr, Square.H1) then hash ^= POLYGLOT(768)
-    if Bitboard.contains(cr, Square.A1) then hash ^= POLYGLOT(768 + 1)
-    if Bitboard.contains(cr, Square.H8) then hash ^= POLYGLOT(768 + 2)
-    if Bitboard.contains(cr, Square.A8) then hash ^= POLYGLOT(768 + 3)
+    if cr.contains(Square.H1) then hash ^= POLYGLOT(768)
+    if cr.contains(Square.A1) then hash ^= POLYGLOT(768 + 1)
+    if cr.contains(Square.H8) then hash ^= POLYGLOT(768 + 2)
+    if cr.contains(Square.A8) then hash ^= POLYGLOT(768 + 3)
     hash
 
   def hashTurn(board: Board): Int =

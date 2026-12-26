@@ -18,7 +18,7 @@ object ScoredMove:
 
     (promotion.fold(0)(_.index) << 26) +
       (if capture then 1 << 25 else 0) +
-      ((if defendingPawns == 0 then 6 else 5 - role.index) << 22) +
+      ((if defendingPawns.isEmpty then 6 else 5 - role.index) << 22) +
       (512 + moveValue << 12) +
       (to << 6) +
       from
@@ -39,7 +39,7 @@ object ScoredMove:
     // Requires the board before the move.
     def moveType(board: Board): MoveType =
       // Castling moves target the own rook.
-      if capture == Bitboard.contains(board.occupied, to) then MoveType.NORMAL
+      if capture == board.occupied.contains(to) then MoveType.NORMAL
       else if capture then MoveType.EN_PASSANT
       else MoveType.CASTLING
 

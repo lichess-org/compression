@@ -35,4 +35,4 @@ object Square:
 
   def distance(a: Int, b: Int): Int = Math.max(Math.abs(file(a) - file(b)), Math.abs(rank(a) - rank(b)))
 
-  def aligned(a: Int, b: Int, c: Int): Boolean = Bitboard.contains(Bitboard.RAYS(a)(b), c)
+  def aligned(a: Int, b: Int, c: Int): Boolean = Bitboard.RAYS(a)(b).contains(c)

@@ -1,7 +1,7 @@
 package org.lichess.compression.game
 
 enum San:
-  case Normal(role: Role, from: Long, to: Int, promotion: Option[Role])
+  case Normal(role: Role, from: Bitboard, to: Int, promotion: Option[Role])
   case Castling(kingSide: Boolean)
 
 object San:
