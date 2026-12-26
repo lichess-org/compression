@@ -9,13 +9,17 @@ final class MoveList(scores: Array[Int], val size: Int, val checkers: Bitboard):
       f(ScoredMove.fromScore(scores(i)))
       i += 1
 
-  def find(predicate: ScoredMove => Boolean): Option[ScoredMove] =
-    var i = 0
+  // The only move matching the predicate, if there is exactly one.
+  def findSingle(predicate: ScoredMove => Boolean): Option[ScoredMove] =
+    var found   = 0
+    var matches = 0
+    var i       = 0
     while i < size do
-      val move = ScoredMove.fromScore(scores(i))
-      if predicate(move) then return Some(move)
+      if predicate(ScoredMove.fromScore(scores(i))) then
+        found = scores(i)
+        matches += 1
       i += 1
-    None
+    Option.when(matches == 1)(ScoredMove.fromScore(found))
 
   def rank(move: ScoredMove): Int =
     // The number of moves with a higher score, without branches.

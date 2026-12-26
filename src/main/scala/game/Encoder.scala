@@ -8,7 +8,7 @@ object Encoder:
     val writer = BitOps.Writer()
     val board  = Board()
 
-    // Returns false if the move is invalid or illegal.
+    // Returns false if the move is invalid, illegal or ambiguous.
     def encodeMove(pgnMove: String): Boolean =
       val legals = board.legalMoves()
       val played =
@@ -23,17 +23,18 @@ object Encoder:
 
     pgnMoves.indexWhere(!encodeMove(_)) match
       case -1  => Right(writer.toArray())
-      case ply => Left(CompressionError(s"invalid or illegal move at ply ${ply + 1}: ${pgnMoves(ply)}"))
+      case ply =>
+        Left(CompressionError(s"invalid, illegal or ambiguous move at ply ${ply + 1}: ${pgnMoves(ply)}"))
   end encode
 
   private def findMove(san: San, board: Board, legals: MoveList): Option[ScoredMove] = san match
     case San.Normal(role, from, to, promotion) =>
       val candidates = from & board.us() & board.byRole(role)
-      legals.find(legal =>
+      legals.findSingle(legal =>
         legal.to == to && legal.promotion == promotion && candidates.contains(legal.from)
       )
     case San.Castling(kingSide) =>
-      legals.find(legal =>
+      legals.findSingle(legal =>
         legal.moveType(board) == MoveType.CASTLING && (legal.from < legal.to) == kingSide
       )
 

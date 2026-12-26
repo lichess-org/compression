@@ -45,14 +45,18 @@ class HuffmanPgnTest extends Specification:
 
     "encode errors" in:
       encodeError("e4 e5 Nf3 Nf6 Bc4 Bc5 O-O O-O") must_== None
-      encodeError("e4 e5 O-O") must_== Some("invalid or illegal move at ply 3: O-O")
-      encodeError("d4 d5 Nc3 Nc6 Bf4 Bf5 Qd2 Qd7 O-O O-O-O") must_== Some("invalid or illegal move at ply 9: O-O")
-      encodeError("e4 e5 Ke3") must_== Some("invalid or illegal move at ply 3: Ke3")
-      encodeError("e4 e5 hNf3") must_== Some("invalid or illegal move at ply 3: hNf3")
+      encodeError("e4 e5 O-O") must_== Some("invalid, illegal or ambiguous move at ply 3: O-O")
+      encodeError("d4 d5 Nc3 Nc6 Bf4 Bf5 Qd2 Qd7 O-O O-O-O") must_==
+        Some("invalid, illegal or ambiguous move at ply 9: O-O")
+      encodeError("e4 e5 Ke3") must_== Some("invalid, illegal or ambiguous move at ply 3: Ke3")
+      encodeError("e4 e5 hNf3") must_== Some("invalid, illegal or ambiguous move at ply 3: hNf3")
+      encodeError("Nf3 Nf6 Nc3 Nc6 Nd4 Nd5 Ncb5") must_== None
+      encodeError("Nf3 Nf6 Nc3 Nc6 Nd4 Nd5 Nb5") must_==
+        Some("invalid, illegal or ambiguous move at ply 7: Nb5")
       encodeError("e4 e5 Nf3 Nf6 Bc4 Bc5 O-O+!?") must_== None
       encodeError("e4 e5 Nf3 Nf6 Bc4 Bc5 O-Ojunk") must_==
-        Some("invalid or illegal move at ply 7: O-Ojunk")
-      encodeError("e4 e9") must_== Some("invalid or illegal move at ply 2: e9")
+        Some("invalid, illegal or ambiguous move at ply 7: O-Ojunk")
+      encodeError("e4 e9") must_== Some("invalid, illegal or ambiguous move at ply 2: e9")
 
     "decode errors" in:
       def decodeError(input: Array[Byte], plies: Int): Option[String] =
