@@ -1,14 +1,13 @@
 package org.lichess.compression.game
 
-import org.lichess.compression.BitOps
+import org.lichess.compression.{ BitOps, CompressionError }
 
 object Encoder:
 
   private val moveList = new ThreadLocal[MoveList]:
     override def initialValue(): MoveList = MoveList()
 
-  // Returns null if there are invalid or illegal moves.
-  def encode(pgnMoves: Array[String]): Array[Byte] =
+  def encode(pgnMoves: Array[String]): Either[CompressionError, Array[Byte]] =
     val writer = BitOps.Writer()
     val board  = Board()
     val legals = moveList.get()
@@ -26,7 +25,9 @@ object Encoder:
           board.play(move)
       played.isDefined
 
-    if pgnMoves.forall(encodeMove) then writer.toArray() else null
+    pgnMoves.indexWhere(!encodeMove(_)) match
+      case -1  => Right(writer.toArray())
+      case ply => Left(CompressionError(s"invalid or illegal move at ply ${ply + 1}: ${pgnMoves(ply)}"))
   end encode
 
   private def findMove(san: San, board: Board, legals: MoveList): Option[ScoredMove] = san match
@@ -45,10 +46,10 @@ object Encoder:
       board: Board,
       halfMoveClock: Int,
       positionHashes: Array[Byte],
-      lastUci: String
+      lastUci: Option[String]
   )
 
-  def decode(input: Array[Byte], plies: Int): DecodeResult =
+  def decode(input: Array[Byte], plies: Int): Either[CompressionError, DecodeResult] =
     val reader              = BitOps.Reader(input)
     val output              = Array.ofDim[String](plies)
     val board               = Board()
@@ -57,35 +58,46 @@ object Encoder:
     var lastZeroingPly      = -1
     var lastIrreversiblePly = -1
     val positionHashes      = Array.ofDim[Byte](3 * (plies + 1))
-    setHash(positionHashes, -1, board.zobristHash())
 
-    for i <- 0 to plies do
-      if 0 < i || i < plies then board.legalMoves(legals)
+    def playMove(ply: Int, move: Move): Unit =
+      output(ply) = san(move, board, legals)
+      board.play(move)
+      board.legalMoves(legals)
+      if board.isCheck() then output(ply) += (if legals.isEmpty then "#" else "+")
 
-      if 0 < i then if board.isCheck() then output(i - 1) += (if legals.isEmpty then "#" else "+")
+      if move.isZeroing then lastZeroingPly = ply
+      if move.isIrreversible then lastIrreversiblePly = ply
+      setHash(positionHashes, ply, board.zobristHash())
+      if ply + 1 == plies then lastMove = Some(move)
 
-      if i < plies then
-        val rank = Huffman.read(reader)
-        val move = legals
+    def decodeMove(ply: Int): Either[CompressionError, Move] =
+      for
+        rank <- Huffman.read(reader).toRight(CompressionError(s"unexpected end of input at ply ${ply + 1}"))
+        move <- legals
           .selectRank(rank)
           .flatMap(_.toMove(board))
-          .getOrElse(throw IllegalArgumentException(s"no legal move with rank $rank"))
-        output(i) = san(move, board, legals)
-        board.play(move)
+          .toRight(CompressionError(s"no legal move with rank $rank at ply ${ply + 1}"))
+      yield move
 
-        if move.isZeroing then lastZeroingPly = i
-        if move.isIrreversible then lastIrreversiblePly = i
-        setHash(positionHashes, i, board.zobristHash())
+    var error = Option.empty[CompressionError]
+    var ply   = 0
+    board.legalMoves(legals)
+    setHash(positionHashes, -1, board.zobristHash())
 
-        if i + 1 == plies then lastMove = Some(move)
-    end for
+    while ply < plies && error.isEmpty do
+      decodeMove(ply) match
+        case Left(e)     => error = Some(e)
+        case Right(move) => playMove(ply, move)
+      ply += 1
 
-    DecodeResult(
-      output,
-      board,
-      plies - 1 - lastZeroingPly,
-      positionHashes.slice(0, 3 * (plies - lastIrreversiblePly)),
-      lastMove.map(_.uci()).orNull
+    error.toLeft(
+      DecodeResult(
+        output,
+        board,
+        plies - 1 - lastZeroingPly,
+        positionHashes.slice(0, 3 * (plies - lastIrreversiblePly)),
+        lastMove.map(_.uci())
+      )
     )
   end decode
 

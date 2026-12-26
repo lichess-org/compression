@@ -63,6 +63,8 @@ object BitOps:
           pendingBits |= (bb.get() & 0xff) << s
           s -= 8
 
+    def isEmpty: Boolean = numRemainingBits == 0 && !bb.hasRemaining
+
     def readBits(numReqBits: Int): Int =
       if numRemainingBits >= numReqBits then
         numRemainingBits -= numReqBits

@@ -9,11 +9,13 @@ object Huffman:
     val symbol = CODES(value)
     writer.writeBits(symbol.code, symbol.bits)
 
-  def read(reader: BitOps.Reader): Int =
+  def read(reader: BitOps.Reader): Option[Int] =
     @tailrec
-    def traverse(node: Node): Int = node match
-      case Node.Leaf(value)       => value
-      case Node.Branch(zero, one) => traverse(if reader.readBits(1) == 0 then zero else one)
+    def traverse(node: Node): Option[Int] = node match
+      case Node.Leaf(value) => Some(value)
+      case Node.Branch(zero, one) =>
+        if reader.isEmpty then None
+        else traverse(if reader.readBits(1) == 0 then zero else one)
     traverse(ROOT)
 
   private case class Symbol(code: Int, bits: Int)
