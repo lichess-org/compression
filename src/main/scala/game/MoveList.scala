@@ -36,13 +36,23 @@ final class MoveList(capacity: Int = 256):
     size += 1
 
   def find(predicate: Move => Boolean): Option[Move] =
-    buffer.view.take(size).find(predicate)
+    var i = 0
+    while i < size do
+      if predicate(buffer(i)) then return Some(buffer(i))
+      i += 1
+    None
 
   def exists(predicate: Move => Boolean): Boolean =
     buffer.view.take(size).exists(predicate)
 
   def rank(move: Move): Int =
-    buffer.view.take(size).count(_ < move)
+    // The number of moves with a higher score, without branches.
+    var rank = 0
+    var i    = 0
+    while i < size do
+      rank += (move.score - scores(i)) >>> 31
+      i += 1
+    rank
 
   def retain(predicate: Move => Boolean): Unit =
     var i = 0
