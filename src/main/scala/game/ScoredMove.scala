@@ -6,22 +6,21 @@ opaque type ScoredMove = Int
 
 object ScoredMove:
   def apply(
-      board: Board,
+      color: Color,
+      pawnAttacks: Bitboard,
       role: Role,
       from: Square,
       capture: Boolean,
       to: Square,
       promotion: Option[Role] = None
   ): ScoredMove =
-    val defendingPawns = Bitboard.pawnAttacks(board.turn, to) & board.pawns & board.them()
-    val moveValue      = pieceValue(board, role, to) - pieceValue(board, role, from)
+    val table = color.fold(0, 6 * 64) + role.index * 64
 
     (promotion.fold(0)(_.index) << 26) +
       (if capture then 1 << 25 else 0) +
-      ((if defendingPawns.isEmpty then 6 else 5 - role.index) << 22) +
-      (512 + moveValue << 12) +
-      (to.value << 6) +
-      from.value
+      ((if pawnAttacks.contains(to) then 5 - role.index else 6) << 22) +
+      TO_SCORES(table + to.value) +
+      FROM_SCORES(table + from.value)
 
   def fromScore(score: Int): ScoredMove = score
 
@@ -47,9 +46,6 @@ object ScoredMove:
     def toMove(board: Board): Option[Move] =
       board.roleAt(from).map(role => Move(moveType(board), role, from, capture, to, promotion))
 
-  private def pieceValue(board: Board, role: Role, square: Square): Int =
-    PSQT(role.index)(board.turn.fold(square.mirror, square).value)
-
   private val PSQT: Array[Array[Int]] = Array(
     Array(0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10,
       25, 25, 10, 5, 5, 0, 0, 0, 20, 21, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -31, -31, 10, 10,
@@ -70,3 +66,14 @@ object ScoredMove:
       -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10,
       -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 0, 30, 10, 0, 0, 10, 30, 0)
   )
+
+  // Contributions of the origin and target squares, by color, role and square.
+  private val FROM_SCORES = squareScores((value, square) => (512 - value << 12) + square.value)
+  private val TO_SCORES   = squareScores((value, square) => (value << 12) + (square.value << 6))
+
+  private def squareScores(score: (Int, Square) => Int): Array[Int] =
+    (for
+      color  <- Array(Color.WHITE, Color.BLACK)
+      values <- PSQT
+      square <- Square.ALL
+    yield score(values(color.fold(square.mirror, square).value), square)).toArray

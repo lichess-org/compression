@@ -114,6 +114,11 @@ object Bitboard:
     def ^(other: Bitboard): Bitboard = b ^ other
     def unary_~ : Bitboard           = ~b
 
+    def pawnAttacks(color: Color): Bitboard =
+      val west = b & ~FILES(0)
+      val east = b & ~FILES(7)
+      color.fold((west << 7) | (east << 9), (west >>> 9) | (east >>> 7))
+
     def forward(color: Color): Bitboard = color.fold(b << 8, b >>> 8)
 
     def isEmpty: Boolean = b == 0

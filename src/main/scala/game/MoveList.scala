@@ -28,20 +28,6 @@ final class MoveList(capacity: Int = 256):
       i += 1
     None
 
-  def exists(predicate: ScoredMove => Boolean): Boolean =
-    find(predicate).isDefined
-
-  def retain(predicate: ScoredMove => Boolean): Unit =
-    var retained = 0
-    var i        = 0
-    while i < size do
-      val score = scores(i)
-      if predicate(ScoredMove.fromScore(score)) then
-        scores(retained) = score
-        retained += 1
-      i += 1
-    size = retained
-
   def rank(move: ScoredMove): Int =
     // The number of moves with a higher score, without branches.
     var rank = 0

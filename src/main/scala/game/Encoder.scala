@@ -62,8 +62,8 @@ object Encoder:
     def playMove(ply: Int, move: Move): Unit =
       output(ply) = san(move, board, legals)
       board.play(move)
-      board.legalMoves(legals)
-      if board.isCheck() then output(ply) += (if legals.isEmpty then "#" else "+")
+      val checkers = board.legalMoves(legals)
+      if checkers.nonEmpty then output(ply) += (if legals.isEmpty then "#" else "+")
 
       if move.isZeroing then lastZeroingPly = ply
       if move.isIrreversible then lastIrreversiblePly = ply
