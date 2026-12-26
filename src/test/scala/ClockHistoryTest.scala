@@ -1,5 +1,7 @@
 package org.lichess.compression.clock
 
+import java.nio.BufferUnderflowException
+import org.lichess.compression.BitOps
 import org.specs2.mutable.*
 
 case class Centis(centis: Int) extends AnyVal:
@@ -65,3 +67,10 @@ class BinaryClockHistoryTest extends Specification:
         val binary = clockHistory.writeSide(start, restored :+ end, false)
         restored = clockHistory.readSide(start, binary, false)
       restored must beLike(times)
+
+    "reject excessive length" in:
+      for length <- List(1 << 30, Int.MaxValue) do
+        val writer = BitOps.Writer()
+        BitOps.writeUnsigned(length, writer)
+        Encoder.decode(writer.toArray(), 0) must throwA[BufferUnderflowException]
+      ok

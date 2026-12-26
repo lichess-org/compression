@@ -49,6 +49,9 @@ class HuffmanPgnTest extends Specification:
       encodeError("d4 d5 Nc3 Nc6 Bf4 Bf5 Qd2 Qd7 O-O O-O-O") must_== Some("invalid or illegal move at ply 9: O-O")
       encodeError("e4 e5 Ke3") must_== Some("invalid or illegal move at ply 3: Ke3")
       encodeError("e4 e5 hNf3") must_== Some("invalid or illegal move at ply 3: hNf3")
+      encodeError("e4 e5 Nf3 Nf6 Bc4 Bc5 O-O+!?") must_== None
+      encodeError("e4 e5 Nf3 Nf6 Bc4 Bc5 O-Ojunk") must_==
+        Some("invalid or illegal move at ply 7: O-Ojunk")
       encodeError("e4 e9") must_== Some("invalid or illegal move at ply 2: e9")
 
     "decode errors" in:
@@ -56,6 +59,10 @@ class HuffmanPgnTest extends Specification:
         Encoder.decode(input, plies).left.toOption.map(_.message)
       decodeError(Array(0.toByte), 4) must_== None
       decodeError(Array(0.toByte), 5) must_== Some("unexpected end of input at ply 5")
+      decodeError(Array(0.toByte), -1) must_== Some("invalid number of plies for 1 bytes: -1")
+      decodeError(Array(0.toByte), Int.MaxValue) must_==
+        Some("invalid number of plies for 1 bytes: 2147483647")
+      decodeError(Array.empty, 0) must_== None
       decodeError(Array(-1.toByte), 1) must_== Some("no legal move with rank 22 at ply 1")
 
     "unmoved rooks" in:

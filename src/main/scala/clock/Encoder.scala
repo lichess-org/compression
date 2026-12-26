@@ -1,5 +1,6 @@
 package org.lichess.compression.clock
 
+import java.nio.BufferUnderflowException
 import java.util.Arrays
 import org.lichess.compression.BitOps
 
@@ -31,7 +32,9 @@ object Encoder:
       val truncatedStart = LowBitTruncator.truncate(startTime)
 
       val numMoves = BitOps.readUnsigned(reader) + 1
-      val decoded  = BitOps.readSigned(reader, numMoves)
+      // Each move takes at least one bit. Check before allocating.
+      if numMoves <= 0 || numMoves > 8L * bytes.length then throw BufferUnderflowException()
+      val decoded = BitOps.readSigned(reader, numMoves)
 
       EndTimeEstimator.decode(decoded, truncatedStart)
       LinearEstimator.decode(decoded, truncatedStart)

@@ -93,14 +93,14 @@ object PerftTest:
     assertEqual(perft(board, 2), 2079);
     assertEqual(perft(board, 3), 89890);
 
-  // Test cases generated from:
-  // https://marcelk.net/rookie/nostalgia/v3/perft-random.epd
-
     // Most legal moves in any reachable position
     // R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - -
     board = Board(0x300L, 0xcL, 0x42L, 0x8100000000000000L, 0x8421084210800L, 0x21L, 0x810842108421086eL,
       0x301L, true, 0, 0x0L);
     assertEqual(perft(board, 1), 218);
+
+  // Test cases generated from:
+  // https://marcelk.net/rookie/nostalgia/v3/perft-random.epd
 
   def batch0(): Unit =
     // gentest-1

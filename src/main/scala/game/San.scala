@@ -6,14 +6,16 @@ enum San:
 
 object San:
   def parse(san: String): Option[San] =
-    if san.startsWith("O-O-O") then Some(Castling(kingSide = false))
-    else if san.startsWith("O-O") then Some(Castling(kingSide = true))
-    else parseNormal(san)
-
-  private def parseNormal(san: String): Option[San] =
-    // Parse from the end, because the target square is the only mandatory part.
     var len = san.length
     while len > 0 && "+#!?".indexOf(san.charAt(len - 1)) >= 0 do len -= 1
+
+    if len == 5 && san.startsWith("O-O-O") then Some(Castling(kingSide = false))
+    else if len == 3 && san.startsWith("O-O") then Some(Castling(kingSide = true))
+    else parseNormal(san, len)
+
+  private def parseNormal(san: String, end: Int): Option[San] =
+    // Parse from the end, because the target square is the only mandatory part.
+    var len = end
 
     val hasPromotion = len >= 2 && san.charAt(len - 2) == '='
     val promotion    = if hasPromotion then charToRole(san.charAt(len - 1)) else None

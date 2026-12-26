@@ -46,6 +46,12 @@ object Encoder:
   )
 
   def decode(input: Array[Byte], plies: Int): Either[CompressionError, DecodeResult] =
+    // Each move takes at least one bit. Check before allocating.
+    if plies < 0 || plies > 8L * input.length then
+      Left(CompressionError(s"invalid number of plies for ${input.length} bytes: $plies"))
+    else decodeMoves(input, plies)
+
+  private def decodeMoves(input: Array[Byte], plies: Int): Either[CompressionError, DecodeResult] =
     val reader              = BitOps.Reader(input)
     val output              = Array.ofDim[String](plies)
     val board               = Board()
@@ -94,7 +100,7 @@ object Encoder:
         lastMove.map(_.uci())
       )
     )
-  end decode
+  end decodeMoves
 
   private def san(move: Move, board: Board, legals: MoveList): String = move.moveType match
     case MoveType.NORMAL | MoveType.EN_PASSANT =>
