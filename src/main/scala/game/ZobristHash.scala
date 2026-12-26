@@ -10,9 +10,9 @@ object ZobristHash:
       board.roleAt(sq).foreach(role => hash ^= hashPiece(sq, board.whiteAt(sq), role))
     hash
 
-  def hashPiece(square: Int, color: Boolean, role: Role): Int =
+  def hashPiece(square: Square, color: Boolean, role: Role): Int =
     val index = role.index * 2 + (if color then 1 else 0)
-    POLYGLOT(64 * index + square)
+    POLYGLOT(64 * index + square.value)
 
   def hashCastling(board: Board): Int =
     var hash = 0
@@ -27,7 +27,7 @@ object ZobristHash:
     if board.turn then POLYGLOT(780) else 0
 
   def hashEnPassant(board: Board): Int =
-    if board.hasLegalEnPassant() then POLYGLOT(772 + Square.file(board.epSquare)) else 0
+    board.legalEnPassant().fold(0)(square => POLYGLOT(772 + square.file))
 
   val POLYGLOT: Array[Int] = Array(
     0x9d3924, 0x2af739, 0x44db01, 0x9c15f7, 0x758344, 0x3290ac, 0x0fbbad, 0xe83a90, 0x0d7e76, 0x1a0838,

@@ -8,9 +8,9 @@ object ScoredMove:
   def apply(
       board: Board,
       role: Role,
-      from: Int,
+      from: Square,
       capture: Boolean,
-      to: Int,
+      to: Square,
       promotion: Option[Role] = None
   ): ScoredMove =
     val defendingPawns = Bitboard.pawnAttacks(board.turn, to) & board.pawns & board.them()
@@ -20,17 +20,17 @@ object ScoredMove:
       (if capture then 1 << 25 else 0) +
       ((if defendingPawns.isEmpty then 6 else 5 - role.index) << 22) +
       (512 + moveValue << 12) +
-      (to << 6) +
-      from
+      (to.value << 6) +
+      from.value
 
   def fromScore(score: Int): ScoredMove = score
 
   extension (move: ScoredMove)
     def score: Int = move
 
-    def from: Int = move & 63
+    def from: Square = Square(move & 63)
 
-    def to: Int = (move >> 6) & 63
+    def to: Square = Square((move >> 6) & 63)
 
     def capture: Boolean = (move & (1 << 25)) != 0
 
@@ -47,8 +47,8 @@ object ScoredMove:
     def toMove(board: Board): Option[Move] =
       board.roleAt(from).map(role => Move(moveType(board), role, from, capture, to, promotion))
 
-  private def pieceValue(board: Board, role: Role, square: Int): Int =
-    PSQT(role.index)(if board.turn then Square.mirror(square) else square)
+  private def pieceValue(board: Board, role: Role, square: Square): Int =
+    PSQT(role.index)((if board.turn then square.mirror else square).value)
 
   private val PSQT: Array[Array[Int]] = Array(
     Array(0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10,

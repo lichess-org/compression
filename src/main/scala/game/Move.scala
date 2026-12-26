@@ -6,21 +6,21 @@ enum MoveType:
 final class Move(
     val moveType: MoveType,
     val role: Role,
-    val from: Int,
+    val from: Square,
     val capture: Boolean,
-    val to: Int,
+    val to: Square,
     val promotion: Option[Role]
 ):
 
   def uci(): String =
     val toSquare =
-      if moveType == MoveType.CASTLING then Square.combine(if to < from then Square.C1 else Square.G1, from)
+      if moveType == MoveType.CASTLING then (if to < from then Square.C1 else Square.G1).withRankOf(from)
       else to
     val builder = StringBuilder(if promotion.isEmpty then 4 else 5)
-    builder.append((Square.file(from) + 'a').toChar)
-    builder.append((Square.rank(from) + '1').toChar)
-    builder.append((Square.file(toSquare) + 'a').toChar)
-    builder.append((Square.rank(toSquare) + '1').toChar)
+    builder.append(from.fileChar)
+    builder.append(from.rankChar)
+    builder.append(toSquare.fileChar)
+    builder.append(toSquare.rankChar)
     promotion.foreach(role => builder.append(role.symbol.toLowerCase))
     builder.toString
 

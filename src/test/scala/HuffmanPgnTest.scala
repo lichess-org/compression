@@ -39,10 +39,10 @@ class HuffmanPgnTest extends Specification:
       val encoded  = Encoder.encode(pgnMoves)
 
       val d1 = Encoder.decode(encoded, 0)
-      d1.board.castlingRights.squareSet must_== Set(0, 7, 56, 63)
+      d1.board.castlingRights.squareSet must_== Set(Square.A1, Square.H1, Square.A8, Square.H8)
 
       val d2 = Encoder.decode(encoded, pgnMoves.size)
-      d2.board.castlingRights.squareSet must_== Set(0, 7, 56)
+      d2.board.castlingRights.squareSet must_== Set(Square.A1, Square.H1, Square.A8)
 
     "half-move clock" in:
       val pgnMoves =

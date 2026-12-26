@@ -10,9 +10,11 @@ final class MoveList(capacity: Int = 256):
 
   def isEmpty: Boolean = size == 0
 
-  def get(i: Int): ScoredMove =
-    require(i < size)
-    ScoredMove.fromScore(scores(i))
+  def foreach(f: ScoredMove => Unit): Unit =
+    var i = 0
+    while i < size do
+      f(ScoredMove.fromScore(scores(i)))
+      i += 1
 
   def push(move: ScoredMove): Unit =
     scores(size) = move.score

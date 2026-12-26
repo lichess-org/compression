@@ -1,7 +1,7 @@
 package org.lichess.compression.game
 
 enum San:
-  case Normal(role: Role, from: Bitboard, to: Int, promotion: Option[Role])
+  case Normal(role: Role, from: Bitboard, to: Square, promotion: Option[Role])
   case Castling(kingSide: Boolean)
 
 object San:
@@ -19,7 +19,7 @@ object San:
               Option(role).flatMap(Role.fromSymbol).getOrElse(Role.PAWN),
               Option(fromFile).fold(Bitboard.ALL)(file => Bitboard.FILES(fileIndex(file))) &
                 Option(fromRank).fold(Bitboard.ALL)(rank => Bitboard.RANKS(rankIndex(rank))),
-              Square.square(fileIndex(toFile), rankIndex(toRank)),
+              Square(fileIndex(toFile), rankIndex(toRank)),
               Option(promotion).flatMap(Role.fromSymbol)
             )
           )

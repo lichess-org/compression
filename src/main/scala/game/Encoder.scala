@@ -100,24 +100,23 @@ object Encoder:
         var others = Bitboard.EMPTY
 
         val candidates = board.byRole(move.role) & ~Bitboard.fromSquare(move.from)
-        for i <- 0 until legals.getSize() do
-          val other = legals.get(i)
+        for other <- legals do
           if other.to == move.to && candidates.contains(other.from) then
             others |= Bitboard.fromSquare(other.from)
 
         if others.nonEmpty then
-          if (others & Bitboard.RANKS(Square.rank(move.from))).nonEmpty then file = true
-          if (others & Bitboard.FILES(Square.file(move.from))).nonEmpty then rank = true
+          if (others & Bitboard.RANKS(move.from.rank)).nonEmpty then file = true
+          if (others & Bitboard.FILES(move.from.file)).nonEmpty then rank = true
           else file = true
 
-        if file then builder.append((Square.file(move.from) + 'a').toChar)
-        if rank then builder.append((Square.rank(move.from) + '1').toChar)
-      else if move.capture then builder.append((Square.file(move.from) + 'a').toChar)
+        if file then builder.append(move.from.fileChar)
+        if rank then builder.append(move.from.rankChar)
+      else if move.capture then builder.append(move.from.fileChar)
 
       if move.capture then builder.append('x')
 
-      builder.append((Square.file(move.to) + 'a').toChar)
-      builder.append((Square.rank(move.to) + '1').toChar)
+      builder.append(move.to.fileChar)
+      builder.append(move.to.rankChar)
       move.promotion.foreach(role => builder.append(s"=${role.symbol}"))
 
       builder.toString()

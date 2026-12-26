@@ -11,11 +11,12 @@ object PerftTest:
       board.legalMoves(moves)
       if depth == 1 then moves.getSize().toLong
       else
-        (0 until moves.getSize()).foldLeft(0L) { (sum, i) =>
+        var sum = 0L
+        for move <- moves do
           val child: Board = board.copy()
-          moves.get(i).toMove(board).foreach(child.play)
-          sum + perft(child, depth - 1)
-        }
+          move.toMove(board).foreach(child.play)
+          sum += perft(child, depth - 1)
+        sum
     else 1
 
   private def Board(
@@ -41,7 +42,7 @@ object PerftTest:
       Bitboard(white),
       Bitboard(black),
       turn,
-      epSquare,
+      Option.when(epSquare != 0)(Square(epSquare)),
       Bitboard(castlingRights)
     )
 

@@ -12,7 +12,7 @@ final class Board(
     var white: Bitboard = Bitboard(0xffffL),
     var black: Bitboard = Bitboard(0xffff000000000000L),
     var turn: Boolean = true,
-    var epSquare: Int = 0,
+    var epSquare: Option[Square] = None,
     var castlingRights: Bitboard = Bitboard(0x8100000000000081L)
 ):
   var occupied             = white | black
@@ -25,10 +25,10 @@ final class Board(
     board.incrementalHash = incrementalHash
     board
 
-  private def isOccupied(square: Int): Boolean =
+  private def isOccupied(square: Square): Boolean =
     this.occupied.contains(square)
 
-  private def discard(square: Int): Unit =
+  private def discard(square: Square): Unit =
     roleAt(square).foreach: role =>
       val mask = Bitboard.fromSquare(square)
       role match
@@ -44,7 +44,7 @@ final class Board(
       this.occupied ^= mask
       this.incrementalHash ^= ZobristHash.hashPiece(square, color, role)
 
-  private def put(square: Int, color: Boolean, role: Role): Unit =
+  private def put(square: Square, color: Boolean, role: Role): Unit =
     discard(square)
     val mask = Bitboard.fromSquare(square)
     role match
@@ -60,7 +60,7 @@ final class Board(
     this.occupied ^= mask
     this.incrementalHash ^= ZobristHash.hashPiece(square, color, role)
 
-  def roleAt(square: Int): Option[Role] =
+  def roleAt(square: Square): Option[Role] =
     if this.pawns.contains(square) then Some(Role.PAWN)
     else if this.knights.contains(square) then Some(Role.KNIGHT)
     else if this.bishops.contains(square) then Some(Role.BISHOP)
@@ -77,26 +77,26 @@ final class Board(
     case Role.QUEEN  => this.queens
     case Role.KING   => this.kings
 
-  def whiteAt(square: Int): Boolean =
+  def whiteAt(square: Square): Boolean =
     this.white.contains(square)
 
   def zobristHash(): Int =
     this.incrementalHash ^ ZobristHash.hashCastling(this) ^ ZobristHash.hashEnPassant(this)
 
-  def pieceMap(): Map[Int, Piece] =
-    val map = HashMap[Int, Piece]()
+  def pieceMap(): Map[Square, Piece] =
+    val map = HashMap[Square, Piece]()
     for sq <- this.occupied do roleAt(sq).foreach(role => map.put(sq, Piece(whiteAt(sq), role)))
     map.toMap
 
   def play(move: Move): Unit =
-    this.epSquare = 0
+    this.epSquare = None
     move.moveType match
       case MoveType.NORMAL =>
-        if move.role == Role.PAWN && Math.abs(move.from - move.to) == 16 then
+        if move.role == Role.PAWN && Math.abs(move.from.rank - move.to.rank) == 2 then
           val theirPawns = them() & this.pawns
           if theirPawns.nonEmpty then
-            val sq = move.from + (if this.turn then 8 else -8)
-            if (Bitboard.pawnAttacks(this.turn, sq) & theirPawns).nonEmpty then this.epSquare = sq
+            val sq = move.from.offset(if this.turn then 8 else -8)
+            if (Bitboard.pawnAttacks(this.turn, sq) & theirPawns).nonEmpty then this.epSquare = Some(sq)
 
         if this.castlingRights.nonEmpty then
           if move.role == Role.KING then this.castlingRights &= Bitboard.RANKS(if this.turn then 7 else 0)
@@ -109,15 +109,15 @@ final class Board(
 
       case MoveType.CASTLING =>
         this.castlingRights &= Bitboard.RANKS(if this.turn then 7 else 0)
-        val rookTo = Square.combine(if move.to < move.from then Square.D1 else Square.F1, move.to)
-        val kingTo = Square.combine(if move.to < move.from then Square.C1 else Square.G1, move.from)
+        val rookTo = (if move.to < move.from then Square.D1 else Square.F1).withRankOf(move.to)
+        val kingTo = (if move.to < move.from then Square.C1 else Square.G1).withRankOf(move.from)
         discard(move.from)
         discard(move.to)
         put(rookTo, this.turn, Role.ROOK)
         put(kingTo, this.turn, Role.KING)
 
       case MoveType.EN_PASSANT =>
-        discard(Square.combine(move.to, move.from))
+        discard(move.to.withRankOf(move.from))
         discard(move.from)
         put(move.to, this.turn, Role.PAWN)
 
@@ -133,10 +133,10 @@ final class Board(
   def byColor(white: Boolean): Bitboard =
     if white then this.white else this.black
 
-  private def getKing(white: Boolean): Int =
-    (this.kings & byColor(white)).lsb
+  private def getKing(white: Boolean): Option[Square] =
+    (this.kings & byColor(white)).first
 
-  private def sliderBlockers(king: Int): Bitboard =
+  private def sliderBlockers(king: Square): Bitboard =
     val snipers = them() & (
       Bitboard.rookAttacks(king, Bitboard.EMPTY) & (this.rooks ^ this.queens) |
         Bitboard.bishopAttacks(king, Bitboard.EMPTY) & (this.bishops ^ this.queens)
@@ -144,58 +144,57 @@ final class Board(
 
     var blockers = Bitboard.EMPTY
     for sniper <- snipers do
-      val between = Bitboard.BETWEEN(king)(sniper) & this.occupied
+      val between = Bitboard.between(king, sniper) & this.occupied
       if !between.moreThanOne then blockers |= between
     blockers
 
   def isCheck(): Boolean =
-    attacksTo(getKing(this.turn), !this.turn).nonEmpty
+    getKing(this.turn).exists(attacksTo(_, !this.turn).nonEmpty)
 
-  private def attacksTo(sq: Int, attacker: Boolean): Bitboard =
+  private def attacksTo(sq: Square, attacker: Boolean): Bitboard =
     attacksTo(sq, attacker, this.occupied)
 
-  private def attacksTo(sq: Int, attacker: Boolean, occupied: Bitboard): Bitboard =
+  private def attacksTo(sq: Square, attacker: Boolean, occupied: Bitboard): Bitboard =
     byColor(attacker) & (
       Bitboard.rookAttacks(sq, occupied) & (this.rooks ^ this.queens) |
         Bitboard.bishopAttacks(sq, occupied) & (this.bishops ^ this.queens) |
-        Bitboard.KNIGHT_ATTACKS(sq) & this.knights |
-        Bitboard.KING_ATTACKS(sq) & this.kings |
+        Bitboard.knightAttacks(sq) & this.knights |
+        Bitboard.kingAttacks(sq) & this.kings |
         Bitboard.pawnAttacks(!attacker, sq) & this.pawns
     )
 
   def legalMoves(moves: MoveList): Unit =
     moves.clear()
-    if this.epSquare != 0 then genEnPassant(moves)
+    getKing(this.turn).foreach: king =>
+      this.epSquare.foreach(genEnPassant(_, moves))
 
-    val king     = getKing(this.turn)
-    val checkers = attacksTo(king, !this.turn)
-    if checkers.isEmpty then
-      val target = ~us()
-      genNonKing(target, moves)
-      genSafeKing(king, target, moves)
-      genCastling(king, moves)
-    else genEvasions(king, checkers, moves)
+      val checkers = attacksTo(king, !this.turn)
+      if checkers.isEmpty then
+        val target = ~us()
+        genNonKing(target, moves)
+        genSafeKing(king, target, moves)
+        genCastling(king, moves)
+      else genEvasions(king, checkers, moves)
 
-    val blockers = sliderBlockers(king)
-
-    if blockers.nonEmpty || this.epSquare != 0 then moves.retain(isSafe(king, _, blockers))
-
-  def hasLegalEnPassant(): Boolean =
-    if this.epSquare == 0 then false
-    else
-      val moves = MoveList(2)
-      genEnPassant(moves)
-
-      val king     = getKing(this.turn)
       val blockers = sliderBlockers(king)
-      moves.exists(isSafe(king, _, blockers))
+
+      if blockers.nonEmpty || this.epSquare.nonEmpty then moves.retain(isSafe(king, _, blockers))
+
+  def legalEnPassant(): Option[Square] =
+    for
+      epSquare <- this.epSquare
+      king     <- getKing(this.turn)
+      moves = MoveList(2)
+      _     = genEnPassant(epSquare, moves)
+      if moves.exists(isSafe(king, _, sliderBlockers(king)))
+    yield epSquare
 
   private def genNonKing(mask: Bitboard, moves: MoveList): Unit =
     genPawn(mask, moves)
 
     for
       from <- us() & this.knights
-      to   <- Bitboard.KNIGHT_ATTACKS(from) & mask
+      to   <- Bitboard.knightAttacks(from) & mask
     do moves.push(ScoredMove(this, Role.KNIGHT, from, isOccupied(to), to))
 
     for
@@ -213,22 +212,19 @@ final class Board(
       to   <- Bitboard.queenAttacks(from, this.occupied) & mask
     do moves.push(ScoredMove(this, Role.QUEEN, from, isOccupied(to), to))
 
-  private def genSafeKing(king: Int, mask: Bitboard, moves: MoveList): Unit =
-    for to <- Bitboard.KING_ATTACKS(king) & mask do
+  private def genSafeKing(king: Square, mask: Bitboard, moves: MoveList): Unit =
+    for to <- Bitboard.kingAttacks(king) & mask do
       if attacksTo(to, !this.turn).isEmpty then
         moves.push(ScoredMove(this, Role.KING, king, isOccupied(to), to))
 
-  private def genEvasions(king: Int, checkers: Bitboard, moves: MoveList): Unit =
+  private def genEvasions(king: Square, checkers: Bitboard, moves: MoveList): Unit =
     val sliders  = checkers & (this.bishops ^ this.rooks ^ this.queens)
     var attacked = Bitboard.EMPTY
-    for slider <- sliders do attacked |= Bitboard.RAYS(king)(slider) ^ Bitboard.fromSquare(slider)
+    for slider <- sliders do attacked |= Bitboard.ray(king, slider) ^ Bitboard.fromSquare(slider)
 
     genSafeKing(king, ~us() & ~attacked, moves)
 
-    if checkers.nonEmpty && !checkers.moreThanOne then
-      val checker = checkers.lsb
-      val target  = Bitboard.BETWEEN(king)(checker) | checkers
-      genNonKing(target, moves)
+    for checker <- checkers.singleSquare do genNonKing(Bitboard.between(king, checker) | checkers, moves)
 
   private def genPawn(mask: Bitboard, moves: MoveList): Unit =
     for
@@ -244,44 +240,44 @@ final class Board(
       )
 
     for to <- singleMoves & mask do
-      val from = to + (if this.turn then -8 else 8)
+      val from = to.offset(if this.turn then -8 else 8)
       addPawnMoves(from, false, to, moves)
 
     for to <- doubleMoves & mask do
-      val from = to + (if this.turn then -16 else 16)
+      val from = to.offset(if this.turn then -16 else 16)
       moves.push(ScoredMove(this, Role.PAWN, from, false, to))
 
-  private def addPawnMoves(from: Int, capture: Boolean, to: Int, moves: MoveList): Unit =
-    if Square.rank(to) == (if this.turn then 7 else 0) then
+  private def addPawnMoves(from: Square, capture: Boolean, to: Square, moves: MoveList): Unit =
+    if to.rank == (if this.turn then 7 else 0) then
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.QUEEN)))
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.KNIGHT)))
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.ROOK)))
       moves.push(ScoredMove(this, Role.PAWN, from, capture, to, Some(Role.BISHOP)))
     else moves.push(ScoredMove(this, Role.PAWN, from, capture, to))
 
-  private def genEnPassant(moves: MoveList): Unit =
-    for pawn <- us() & this.pawns & Bitboard.pawnAttacks(!this.turn, this.epSquare) do
-      moves.push(ScoredMove(this, Role.PAWN, pawn, true, this.epSquare))
+  private def genEnPassant(epSquare: Square, moves: MoveList): Unit =
+    for pawn <- us() & this.pawns & Bitboard.pawnAttacks(!this.turn, epSquare) do
+      moves.push(ScoredMove(this, Role.PAWN, pawn, true, epSquare))
 
-  private def genCastling(king: Int, moves: MoveList): Unit =
+  private def genCastling(king: Square, moves: MoveList): Unit =
     for rook <- this.castlingRights & Bitboard.RANKS(if this.turn then 0 else 7) do
-      val path = Bitboard.BETWEEN(king)(rook)
+      val path = Bitboard.between(king, rook)
       if (path & this.occupied).isEmpty then
-        val kingTo   = Square.combine(if rook < king then Square.C1 else Square.G1, king)
+        val kingTo   = (if rook < king then Square.C1 else Square.G1).withRankOf(king)
         val kingPath =
-          Bitboard.BETWEEN(king)(kingTo) | Bitboard.fromSquare(kingTo) | Bitboard.fromSquare(king)
+          Bitboard.between(king, kingTo) | Bitboard.fromSquare(kingTo) | Bitboard.fromSquare(king)
         val occupied = this.occupied ^ Bitboard.fromSquare(king)
         if kingPath.forall(attacksTo(_, !this.turn, occupied).isEmpty) then
           moves.push(ScoredMove(this, Role.KING, king, false, rook))
 
-  private def isSafe(king: Int, move: ScoredMove, blockers: Bitboard): Boolean =
+  private def isSafe(king: Square, move: ScoredMove, blockers: Bitboard): Boolean =
     move.moveType(this) match
       case MoveType.NORMAL =>
-        !(us() & blockers).contains(move.from) || Square.aligned(move.from, move.to, king)
+        !(us() & blockers).contains(move.from) || Bitboard.ray(move.from, move.to).contains(king)
       case MoveType.EN_PASSANT =>
         var occupied = this.occupied
         occupied ^= Bitboard.fromSquare(move.from)
-        occupied ^= Bitboard.fromSquare(Square.combine(move.to, move.from))
+        occupied ^= Bitboard.fromSquare(move.to.withRankOf(move.from))
         occupied |= Bitboard.fromSquare(move.to)
         (Bitboard.rookAttacks(king, occupied) & them() & (this.rooks ^ this.queens)).isEmpty &&
         (Bitboard.bishopAttacks(king, occupied) & them() & (this.bishops ^ this.queens)).isEmpty
