@@ -50,20 +50,27 @@ object BitOps:
     private val bb               = ByteBuffer.wrap(bytes)
     private var numRemainingBits = 0
     private var pendingBits      = 0
+    private var overrun          = false
 
     private def readNext(): Unit =
       if bb.remaining >= 4 then
         pendingBits = bb.getInt()
         numRemainingBits = 32
-      else
+      else if bb.hasRemaining then
         numRemainingBits = bb.remaining * 8
         pendingBits = (bb.get() & 0xff) << (numRemainingBits - 8)
         var s = numRemainingBits - 16
         while s >= 0 do
           pendingBits |= (bb.get() & 0xff) << s
           s -= 8
+      else
+        pendingBits = 0
+        numRemainingBits = 32
+        overrun = true
 
     def isEmpty: Boolean = numRemainingBits == 0 && !bb.hasRemaining
+
+    def hasOverrun: Boolean = overrun
 
     def readBits(numReqBits: Int): Int =
       if numRemainingBits >= numReqBits then

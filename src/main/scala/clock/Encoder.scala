@@ -1,8 +1,7 @@
 package org.lichess.compression.clock
 
-import java.nio.BufferUnderflowException
 import java.util.Arrays
-import org.lichess.compression.BitOps
+import org.lichess.compression.{ BitOps, CompressionError }
 
 object Encoder:
 
@@ -24,8 +23,8 @@ object Encoder:
 
       writer.toArray()
 
-  def decode(bytes: Array[Byte], startTime: Int): Array[Int] =
-    if bytes.length == 0 then new Array(0)
+  def decode(bytes: Array[Byte], startTime: Int): Either[CompressionError, Array[Int]] =
+    if bytes.length == 0 then Right(new Array(0))
     else
 
       val reader         = BitOps.Reader(bytes)
@@ -33,11 +32,14 @@ object Encoder:
 
       val numMoves = BitOps.readUnsigned(reader) + 1
       // Each move takes at least one bit. Check before allocating.
-      if numMoves <= 0 || numMoves > 8L * bytes.length then throw BufferUnderflowException()
-      val decoded = BitOps.readSigned(reader, numMoves)
+      if numMoves <= 0 || numMoves > 8L * bytes.length then
+        Left(CompressionError(s"invalid number of clock times for ${bytes.length} bytes: $numMoves"))
+      else
+        val decoded = BitOps.readSigned(reader, numMoves)
 
-      EndTimeEstimator.decode(decoded, truncatedStart)
-      LinearEstimator.decode(decoded, truncatedStart)
-      LowBitTruncator.decode(decoded, reader)
+        EndTimeEstimator.decode(decoded, truncatedStart)
+        LinearEstimator.decode(decoded, truncatedStart)
+        LowBitTruncator.decode(decoded, reader)
 
-      decoded
+        if reader.hasOverrun then Left(CompressionError("unexpected end of clock times"))
+        else Right(decoded)
