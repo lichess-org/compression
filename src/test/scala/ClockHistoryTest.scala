@@ -1,5 +1,6 @@
 package org.lichess.compression.clock
 
+import org.lichess.compression.BitOps
 import org.specs2.mutable.*
 
 case class Centis(centis: Int) extends AnyVal:
@@ -16,7 +17,9 @@ object clockHistory:
 
   def readSide(start: Centis, ba: ByteArray, flagged: Boolean) =
     val decoded: Vector[Centis] =
-      Encoder.decode(ba.value, start.centis).iterator.map(Centis.apply).to(Vector)
+      Encoder
+        .decode(ba.value, start.centis)
+        .fold(error => sys.error(error.message), _.iterator.map(Centis.apply).to(Vector))
     if flagged then decoded :+ Centis(0) else decoded
 
 class BinaryClockHistoryTest extends Specification:
@@ -65,3 +68,23 @@ class BinaryClockHistoryTest extends Specification:
         val binary = clockHistory.writeSide(start, restored :+ end, false)
         restored = clockHistory.readSide(start, binary, false)
       restored must beLike(times)
+
+    "decode errors" in:
+      def decodeError(bytes: Array[Byte]): Option[String] =
+        Encoder.decode(bytes, 6000).left.toOption.map(_.message)
+
+      def encodedLength(length: Int): Array[Byte] =
+        val writer = BitOps.Writer()
+        BitOps.writeUnsigned(length, writer)
+        writer.toArray()
+
+      decodeError(Array.empty) must_== None
+      decodeError(encodedLength(1 << 30)) must_==
+        Some("invalid number of clock times for 6 bytes: 1073741825")
+      decodeError(encodedLength(Int.MaxValue)) must_==
+        Some("invalid number of clock times for 6 bytes: -2147483648")
+
+      val bytes = Encoder.encode(Array(5009, 4321, 2999, 321, 3044, 21, 2055, 77), 6000)
+      decodeError(bytes) must_== None
+      (1 until bytes.length).map(n => decodeError(bytes.take(n))).toSet must_==
+        Set(Some("unexpected end of clock times"))

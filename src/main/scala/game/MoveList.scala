@@ -1,87 +1,52 @@
 package org.lichess.compression.game
 
-final class MoveList(capacity: Int = 256):
-  private final val buffer = Array.tabulate(capacity)(_ => Move())
-  private var size         = 0
-
-  def clear(): Unit = size = 0
-
-  def getSize(): Int = size
-
-  def get(i: Int): Move =
-    require(i < size)
-    buffer(i)
-
+final class MoveList(scores: Array[Int], val size: Int, val checkers: Bitboard):
   def isEmpty: Boolean = size == 0
 
-  def pushNormal(board: Board, role: Role, from: Int, capture: Boolean, to: Int): Unit =
-    buffer(size).set(board, Move.NORMAL, role, from, capture, to, null)
-    size += 1
-
-  def pushPromotion(board: Board, from: Int, capture: Boolean, to: Int, promotion: Role): Unit =
-    buffer(size).set(board, Move.NORMAL, Role.PAWN, from, capture, to, promotion)
-    size += 1
-
-  def pushCastle(board: Board, king: Int, rook: Int): Unit =
-    buffer(size).set(board, Move.CASTLING, Role.KING, king, false, rook, null)
-    size += 1
-
-  def pushEnPassant(board: Board, capturer: Int, to: Int): Unit =
-    buffer(size).set(board, Move.EN_PASSANT, Role.PAWN, capturer, true, to, null)
-    size += 1
-
-  def find(predicate: Move => Boolean): Option[Move] =
-    buffer.view.take(size).find(predicate)
-
-  def exists(predicate: Move => Boolean): Boolean =
-    buffer.view.take(size).exists(predicate)
-
-  def rank(move: Move): Int =
-    buffer.view.take(size).count(_ < move)
-
-  def retain(predicate: Move => Boolean): Unit =
+  def foreach(f: ScoredMove => Unit): Unit =
     var i = 0
     while i < size do
-      if predicate(buffer(i)) then i += 1
-      else swapRemove(i)
+      f(ScoredMove.fromScore(scores(i)))
+      i += 1
 
-  private inline def swapRemove(i: Int): Unit =
-    size -= 1
-    swap(i, size)
+  // The only move matching the predicate, if there is exactly one.
+  def findSingle(predicate: ScoredMove => Boolean): Option[ScoredMove] =
+    var found   = 0
+    var matches = 0
+    var i       = 0
+    while i < size do
+      if predicate(ScoredMove.fromScore(scores(i))) then
+        found = scores(i)
+        matches += 1
+      i += 1
+    Option.when(matches == 1)(ScoredMove.fromScore(found))
 
-  private def swap(i: Int, j: Int): Unit =
-    val tmp = buffer(i)
-    buffer(i) = buffer(j)
-    buffer(j) = tmp
+  def rank(move: ScoredMove): Int =
+    // The number of moves with a higher score, without branches.
+    var rank = 0
+    var i    = 0
+    while i < size do
+      rank += (move.score - scores(i)) >>> 31
+      i += 1
+    rank
 
-  def selectRank(rank: Int): Move =
-    require(rank < size)
-    // Quickselect. Bounds are small enough that naive pivot selection is ok,
-    // even on adversarial inputs.
-    var left  = 0
-    var right = size - 1
-    while left < right do
-      val pivot = partition(left, right)
-      if pivot == rank then return buffer(rank)
-      if pivot < rank then left = pivot + 1
-      else right = pivot - 1
-    buffer(rank)
+  def selectRank(rank: Int): Option[ScoredMove] =
+    if rank >= size then None
+    else
+      // Repeatedly find the next lower score.
+      var limit = Int.MaxValue
+      var n     = 0
+      while n <= rank do
+        var best = 0
+        var i    = 0
+        while i < size do
+          val score = scores(i)
+          // Scores are positive. Zero unless score < limit.
+          best = Math.max(best, score & ((score - limit) >> 31))
+          i += 1
+        limit = best
+        n += 1
+      Some(ScoredMove.fromScore(limit))
 
-  private def partition(left: Int, right: Int): Int =
-    val pivot = buffer(right)
-    var i     = left - 1
-    for j <- left until right do
-      if buffer(j) < pivot then
-        i += 1
-        swap(i, j)
-    i += 1
-    swap(i, right)
-    i
-
-  def pretty(): String =
-    val builder = StringBuilder()
-    for i <- 0 until size do
-      val m = buffer(i)
-      builder.append(s"${m.uci()} ")
-      // builder.append(s"${m.role} ${m.from} ${m.to} ${m.capture} ${m.promotion.getOrElse("")}")
-    builder.toString()
+object MoveList:
+  val EMPTY: MoveList = MoveList(Array.empty, 0, Bitboard.EMPTY)

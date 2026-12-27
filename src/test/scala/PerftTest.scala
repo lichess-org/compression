@@ -7,17 +7,43 @@ object PerftTest:
     // Counts the number of paths in the tree of legal moves. Useful for
     // testing performance and comparing to well known numbers.
     if depth >= 1 then
-      val moves = MoveList()
-      board.legalMoves(moves)
-      if depth == 1 then moves.getSize().toLong
+      val moves = board.legalMoves()
+      if depth == 1 then moves.size.toLong
       else
-        (0 until moves.getSize()).foldLeft(0L) { (sum, i) =>
-          val move         = moves.get(i)
+        var sum = 0L
+        for move <- moves do
           val child: Board = board.copy()
-          child.play(move)
-          sum + perft(child, depth - 1)
-        }
+          move.toMove(board).foreach(child.play)
+          sum += perft(child, depth - 1)
+        sum
     else 1
+
+  private def Board(
+      pawns: Long,
+      knights: Long,
+      bishops: Long,
+      rooks: Long,
+      queens: Long,
+      kings: Long,
+      white: Long,
+      black: Long,
+      turn: Boolean,
+      epSquare: Int,
+      castlingRights: Long
+  ): Board =
+    new Board(
+      Bitboard(pawns),
+      Bitboard(knights),
+      Bitboard(bishops),
+      Bitboard(rooks),
+      Bitboard(queens),
+      Bitboard(kings),
+      Bitboard(white),
+      Bitboard(black),
+      if turn then Color.WHITE else Color.BLACK,
+      Option.when(epSquare != 0)(Square(epSquare)),
+      Bitboard(castlingRights)
+    )
 
   private def assertEqual(lhs: Long, rhs: Long): Unit =
     if lhs != rhs then throw RuntimeException("perft test failed")
@@ -66,6 +92,12 @@ object PerftTest:
     assertEqual(perft(board, 1), 46);
     assertEqual(perft(board, 2), 2079);
     assertEqual(perft(board, 3), 89890);
+
+    // Most legal moves in any reachable position
+    // R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - -
+    board = Board(0x300L, 0xcL, 0x42L, 0x8100000000000000L, 0x8421084210800L, 0x21L, 0x810842108421086eL,
+      0x301L, true, 0, 0x0L);
+    assertEqual(perft(board, 1), 218);
 
   // Test cases generated from:
   // https://marcelk.net/rookie/nostalgia/v3/perft-random.epd

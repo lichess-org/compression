@@ -1,154 +1,142 @@
 package org.lichess.compression.game
 
-import org.lichess.compression.BitOps
+import org.lichess.compression.{ BitOps, CompressionError }
 
 object Encoder:
 
-  private val moveList = new ThreadLocal[MoveList]:
-    override def initialValue(): MoveList = MoveList()
-
-  private val SAN_RE =
-    "([NBKRQ])?([a-h])?([1-8])?x?([a-h][1-8])(?:=([NBRQK]))?[\\+#]?".r
-
-  private def charToRole(c: Char): Role = c match
-    case 'N' => Role.KNIGHT
-    case 'B' => Role.BISHOP
-    case 'R' => Role.ROOK
-    case 'Q' => Role.QUEEN
-    case 'K' => Role.KING
-    case _   => throw IllegalArgumentException()
-
-  def encode(pgnMoves: Array[String]): Array[Byte] =
+  def encode(pgnMoves: Array[String]): Either[CompressionError, Array[Byte]] =
     val writer = BitOps.Writer()
     val board  = Board()
-    val legals = moveList.get()
 
-    for pgnMove <- pgnMoves do
-      var role: Role      = null
-      var promotion: Role = null
-      var from: Long      = Bitboard.ALL
-      var to: Int         = 0
-
-      if pgnMove.startsWith("O-O-O") then
-        role = Role.KING
-        from = board.kings
-        to = Bitboard.lsb(board.rooks & Bitboard.RANKS(if board.turn then 0 else 7))
-      else if pgnMove.startsWith("O-O") then
-        role = Role.KING
-        from = board.kings
-        to = Bitboard.msb(board.rooks & Bitboard.RANKS(if board.turn then 0 else 7))
-      else
-        SAN_RE.findFirstMatchIn(pgnMove) match
-          case None =>
-            return null
-          case Some(matcher) =>
-            val roleStr = matcher.group(1)
-            role = if roleStr == null then Role.PAWN else charToRole(roleStr.charAt(0))
-            if matcher.group(2) != null then from &= Bitboard.FILES(matcher.group(2).charAt(0) - 'a')
-            if matcher.group(3) != null then from &= Bitboard.RANKS(matcher.group(3).charAt(0) - '1')
-
-            to = Square.square(matcher.group(4).charAt(0) - 'a', matcher.group(4).charAt(1) - '1')
-
-            if matcher.group(5) != null then promotion = charToRole(matcher.group(5).charAt(0))
-
-      board.legalMoves(legals)
-      legals.find(legal =>
-        legal.role == role && legal.to == to && legal.promotion == promotion && Bitboard.contains(
-          from,
-          legal.from
-        )
-      ) match
-        case None =>
-          return null
-        case Some(move) =>
-          Huffman.write(legals.rank(move), writer)
+    // Returns false if the move is invalid, illegal or ambiguous.
+    def encodeMove(pgnMove: String): Boolean =
+      val legals = board.legalMoves()
+      val played =
+        for
+          san        <- San.parse(pgnMove)
+          scoredMove <- findMove(san, board, legals)
+          move       <- scoredMove.toMove(board)
+        yield
+          Huffman.write(legals.rank(scoredMove), writer)
           board.play(move)
+      played.isDefined
 
-    writer.toArray()
+    pgnMoves.indexWhere(!encodeMove(_)) match
+      case -1  => Right(writer.toArray())
+      case ply =>
+        Left(CompressionError(s"invalid, illegal or ambiguous move at ply ${ply + 1}: ${pgnMoves(ply)}"))
   end encode
+
+  private def findMove(san: San, board: Board, legals: MoveList): Option[ScoredMove] = san match
+    case San.Normal(role, from, to, promotion) =>
+      val candidates = from & board.us() & board.byRole(role)
+      legals.findSingle(legal =>
+        legal.to == to && legal.promotion == promotion && candidates.contains(legal.from)
+      )
+    case San.Castling(kingSide) =>
+      legals.findSingle(legal =>
+        legal.moveType(board) == MoveType.CASTLING && (legal.from < legal.to) == kingSide
+      )
 
   case class DecodeResult(
       pgnMoves: Array[String],
       board: Board,
       halfMoveClock: Int,
       positionHashes: Array[Byte],
-      lastUci: String
+      lastUci: Option[String]
   )
 
-  def decode(input: Array[Byte], plies: Int): DecodeResult =
+  def decode(input: Array[Byte], plies: Int): Either[CompressionError, DecodeResult] =
+    // Each move takes at least one bit. Check before allocating.
+    if plies < 0 || plies > 8L * input.length then
+      Left(CompressionError(s"invalid number of plies for ${input.length} bytes: $plies"))
+    else decodeMoves(input, plies)
+
+  private def decodeMoves(input: Array[Byte], plies: Int): Either[CompressionError, DecodeResult] =
     val reader              = BitOps.Reader(input)
     val output              = Array.ofDim[String](plies)
     val board               = Board()
-    val legals              = moveList.get()
-    var lastUci: String     = null
+    var legals              = board.legalMoves()
+    var lastMove            = Option.empty[Move]
     var lastZeroingPly      = -1
     var lastIrreversiblePly = -1
     val positionHashes      = Array.ofDim[Byte](3 * (plies + 1))
+
+    def playMove(ply: Int, move: Move): Unit =
+      output(ply) = san(move, board, legals)
+      board.play(move)
+      legals = board.legalMoves()
+      if legals.checkers.nonEmpty then output(ply) += (if legals.isEmpty then "#" else "+")
+
+      if move.isZeroing then lastZeroingPly = ply
+      if move.isIrreversible then lastIrreversiblePly = ply
+      setHash(positionHashes, ply, board.zobristHash())
+      if ply + 1 == plies then lastMove = Some(move)
+
+    def decodeMove(ply: Int): Either[CompressionError, Move] =
+      for
+        rank <- Huffman.read(reader).toRight(CompressionError(s"unexpected end of input at ply ${ply + 1}"))
+        move <- legals
+          .selectRank(rank)
+          .flatMap(_.toMove(board))
+          .toRight(CompressionError(s"no legal move with rank $rank at ply ${ply + 1}"))
+      yield move
+
+    var error = Option.empty[CompressionError]
+    var ply   = 0
     setHash(positionHashes, -1, board.zobristHash())
 
-    for i <- 0 to plies do
-      if 0 < i || i < plies then board.legalMoves(legals)
+    while ply < plies && error.isEmpty do
+      decodeMove(ply) match
+        case Left(e)     => error = Some(e)
+        case Right(move) => playMove(ply, move)
+      ply += 1
 
-      if 0 < i then if board.isCheck() then output(i - 1) += (if legals.isEmpty then "#" else "+")
-
-      if i < plies then
-        val rank = Huffman.read(reader)
-        val move = legals.selectRank(rank)
-        output(i) = san(move, legals)
-        board.play(move)
-
-        if move.isZeroing then lastZeroingPly = i
-        if move.isIrreversible then lastIrreversiblePly = i
-        setHash(positionHashes, i, board.zobristHash())
-
-        if i + 1 == plies then lastUci = move.uci()
-    end for
-
-    DecodeResult(
-      output,
-      board,
-      plies - 1 - lastZeroingPly,
-      positionHashes.slice(0, 3 * (plies - lastIrreversiblePly)),
-      lastUci
+    error.toLeft(
+      DecodeResult(
+        output,
+        board,
+        plies - 1 - lastZeroingPly,
+        positionHashes.slice(0, 3 * (plies - lastIrreversiblePly)),
+        lastMove.map(_.uci())
+      )
     )
-  end decode
+  end decodeMoves
 
-  private def san(move: Move, legals: MoveList): String = move.`type` match
-    case Move.NORMAL | Move.EN_PASSANT =>
+  private def san(move: Move, board: Board, legals: MoveList): String = move.moveType match
+    case MoveType.NORMAL | MoveType.EN_PASSANT =>
       val builder = StringBuilder(6)
       builder.append(move.role.symbol)
 
       if move.role != Role.PAWN then
         var file   = false
         var rank   = false
-        var others = 0L
+        var others = Bitboard.EMPTY
 
-        for i <- 0 until legals.getSize() do
-          val other = legals.get(i)
-          if other.role == move.role && other.to == move.to && other.from != move.from then
-            others |= 1L << other.from
+        val candidates = board.byRole(move.role) & ~Bitboard.fromSquare(move.from)
+        for other <- legals do
+          if other.to == move.to && candidates.contains(other.from) then
+            others |= Bitboard.fromSquare(other.from)
 
-        if others != 0 then
-          if (others & Bitboard.RANKS(Square.rank(move.from))) != 0 then file = true
-          if (others & Bitboard.FILES(Square.file(move.from))) != 0 then rank = true
+        if others.nonEmpty then
+          if (others & Bitboard.RANKS(move.from.rank)).nonEmpty then file = true
+          if (others & Bitboard.FILES(move.from.file)).nonEmpty then rank = true
           else file = true
 
-        if file then builder.append((Square.file(move.from) + 'a').toChar)
-        if rank then builder.append((Square.rank(move.from) + '1').toChar)
-      else if move.capture then builder.append((Square.file(move.from) + 'a').toChar)
+        if file then builder.append(move.from.fileChar)
+        if rank then builder.append(move.from.rankChar)
+      else if move.capture then builder.append(move.from.fileChar)
 
       if move.capture then builder.append('x')
 
-      builder.append((Square.file(move.to) + 'a').toChar)
-      builder.append((Square.rank(move.to) + '1').toChar)
-      if move.promotion != null then builder.append(s"=${move.promotion.symbol}")
+      builder.append(move.to.fileChar)
+      builder.append(move.to.rankChar)
+      move.promotion.foreach(role => builder.append(s"=${role.symbol}"))
 
       builder.toString()
 
-    case Move.CASTLING =>
+    case MoveType.CASTLING =>
       if move.from < move.to then "O-O" else "O-O-O"
-
-    case _ => "--"
   end san
 
   private def setHash(buffer: Array[Byte], ply: Int, hash: Int): Unit =

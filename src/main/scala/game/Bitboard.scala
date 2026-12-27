@@ -3,11 +3,18 @@ package org.lichess.compression.game
 import scala.annotation.tailrec
 import scala.collection.mutable.HashSet
 
-object Bitboard:
-  val ALL: Long = -1L
+opaque type Bitboard = Long
 
-  val RANKS: Array[Long] = Array.tabulate(8)(i => 0xffL << (i * 8))
-  val FILES: Array[Long] = Array.tabulate(8)(i => 0x0101010101010101L << i)
+object Bitboard:
+  val EMPTY: Bitboard = 0L
+  val ALL: Bitboard   = -1L
+
+  def apply(value: Long): Bitboard = value
+
+  def fromSquare(square: Square): Bitboard = 1L << square.value
+
+  val RANKS: Array[Bitboard] = Array.tabulate(8)(i => 0xffL << (i * 8))
+  val FILES: Array[Bitboard] = Array.tabulate(8)(i => 0x0101010101010101L << i)
 
   private val KNIGHT_DELTAS     = Array(17, 15, 10, 6, -17, -15, -10, -6)
   private val BISHOP_DELTAS     = Array(7, -7, 9, -9)
@@ -16,33 +23,33 @@ object Bitboard:
   private val WHITE_PAWN_DELTAS = Array(7, 9)
   private val BLACK_PAWN_DELTAS = Array(-7, -9)
 
-  val KNIGHT_ATTACKS: Array[Long]     = Array.ofDim(64)
-  val KING_ATTACKS: Array[Long]       = Array.ofDim(64)
-  val WHITE_PAWN_ATTACKS: Array[Long] = Array.ofDim(64)
-  val BLACK_PAWN_ATTACKS: Array[Long] = Array.ofDim(64)
+  private val KNIGHT_ATTACKS: Array[Bitboard]     = Array.ofDim(64)
+  private val KING_ATTACKS: Array[Bitboard]       = Array.ofDim(64)
+  private val WHITE_PAWN_ATTACKS: Array[Bitboard] = Array.ofDim(64)
+  private val BLACK_PAWN_ATTACKS: Array[Bitboard] = Array.ofDim(64)
 
-  val BETWEEN: Array[Array[Long]] = Array.ofDim(64, 64)
-  val RAYS: Array[Array[Long]]    = Array.ofDim(64, 64)
+  private val BETWEEN: Array[Array[Bitboard]] = Array.ofDim(64, 64)
+  private val RAYS: Array[Array[Bitboard]]    = Array.ofDim(64, 64)
 
-  private val ATTACKS: Array[Long] = Array.ofDim(88772)
+  private val ATTACKS: Array[Bitboard] = Array.ofDim(88772)
 
-  def slidingAttacks(square: Int, occupied: Long, deltas: Array[Int]): Long =
+  private def slidingAttacks(square: Square, occupied: Bitboard, deltas: Array[Int]): Bitboard =
     def attackLoop(deltaIndex: Int, acc: Long): Long =
       if deltaIndex >= deltas.length then acc
       else
         @tailrec
-        def deltaLoop(sq: Int, tempAcc: Long): Long =
-          val newSq = sq + deltas(deltaIndex)
-          if newSq < 0 || newSq >= 64 || Square.distance(newSq, sq) > 2 then
+        def deltaLoop(sq: Square, tempAcc: Long): Long =
+          val newSq = sq.offset(deltas(deltaIndex))
+          if newSq.value < 0 || newSq.value >= 64 || newSq.distance(sq) > 2 then
             attackLoop(deltaIndex + 1, tempAcc)
           else
-            val newAcc = tempAcc | (1L << newSq)
-            if Bitboard.contains(occupied, newSq) then attackLoop(deltaIndex + 1, newAcc)
+            val newAcc = tempAcc | fromSquare(newSq)
+            if occupied.contains(newSq) then attackLoop(deltaIndex + 1, newAcc)
             else deltaLoop(newSq, newAcc)
         deltaLoop(square, acc)
     attackLoop(0, 0L)
 
-  private def initMagics(square: Int, magic: Magic, shift: Int, deltas: Array[Int]): Unit =
+  private def initMagics(square: Square, magic: Magic, shift: Int, deltas: Array[Int]): Unit =
     @tailrec
     def updateAttacks(subset: Long): Unit =
       val attack = slidingAttacks(square, subset, deltas)
@@ -54,66 +61,92 @@ object Bitboard:
 
     updateAttacks(0L)
 
-  for i <- 0 until 64
-  do
-    KNIGHT_ATTACKS(i) = slidingAttacks(i, Bitboard.ALL, KNIGHT_DELTAS)
-    KING_ATTACKS(i) = slidingAttacks(i, Bitboard.ALL, KING_DELTAS)
-    WHITE_PAWN_ATTACKS(i) = slidingAttacks(i, Bitboard.ALL, WHITE_PAWN_DELTAS)
-    BLACK_PAWN_ATTACKS(i) = slidingAttacks(i, Bitboard.ALL, BLACK_PAWN_DELTAS)
+  for square <- Square.ALL do
+    val i = square.value
+    KNIGHT_ATTACKS(i) = slidingAttacks(square, ALL, KNIGHT_DELTAS)
+    KING_ATTACKS(i) = slidingAttacks(square, ALL, KING_DELTAS)
+    WHITE_PAWN_ATTACKS(i) = slidingAttacks(square, ALL, WHITE_PAWN_DELTAS)
+    BLACK_PAWN_ATTACKS(i) = slidingAttacks(square, ALL, BLACK_PAWN_DELTAS)
 
-    initMagics(i, Magic.ROOK(i), 12, ROOK_DELTAS)
-    initMagics(i, Magic.BISHOP(i), 9, BISHOP_DELTAS)
+    initMagics(square, Magic.ROOK(i), 12, ROOK_DELTAS)
+    initMagics(square, Magic.BISHOP(i), 9, BISHOP_DELTAS)
 
   for
-    a <- 0 until 64
-    b <- 0 until 64
+    a      <- Square.ALL
+    b      <- Square.ALL
+    deltas <- Array(ROOK_DELTAS, BISHOP_DELTAS)
+    if slidingAttacks(a, EMPTY, deltas).contains(b)
   do
-    if contains(slidingAttacks(a, 0, ROOK_DELTAS), b) then
-      BETWEEN(a)(b) = slidingAttacks(a, 1L << b, ROOK_DELTAS) &
-        slidingAttacks(b, 1L << a, ROOK_DELTAS)
-      RAYS(a)(b) = (1L << a) | (1L << b) |
-        slidingAttacks(a, 0, ROOK_DELTAS) &
-        slidingAttacks(b, 0, ROOK_DELTAS)
-    else if contains(slidingAttacks(a, 0, BISHOP_DELTAS), b) then
-      BETWEEN(a)(b) = slidingAttacks(a, 1L << b, BISHOP_DELTAS) &
-        slidingAttacks(b, 1L << a, BISHOP_DELTAS)
-      RAYS(a)(b) = (1L << a) | (1L << b) |
-        slidingAttacks(a, 0, BISHOP_DELTAS) &
-        slidingAttacks(b, 0, BISHOP_DELTAS)
+    BETWEEN(a.value)(b.value) =
+      slidingAttacks(a, fromSquare(b), deltas) & slidingAttacks(b, fromSquare(a), deltas)
+    RAYS(a.value)(b.value) = fromSquare(a) | fromSquare(b) |
+      slidingAttacks(a, EMPTY, deltas) & slidingAttacks(b, EMPTY, deltas)
 
-  def bishopAttacks(square: Int, occupied: Long): Long =
-    val magic = Magic.BISHOP(square)
+  // The squares strictly between a and b, if they are aligned.
+  def between(a: Square, b: Square): Bitboard = BETWEEN(a.value)(b.value)
+
+  // The entire line through a and b, if they are aligned.
+  def ray(a: Square, b: Square): Bitboard = RAYS(a.value)(b.value)
+
+  def knightAttacks(square: Square): Bitboard = KNIGHT_ATTACKS(square.value)
+
+  def kingAttacks(square: Square): Bitboard = KING_ATTACKS(square.value)
+
+  def bishopAttacks(square: Square, occupied: Bitboard): Bitboard =
+    val magic = Magic.BISHOP(square.value)
     ATTACKS(((magic.factor * (occupied & magic.mask)) >>> (64 - 9)).toInt + magic.offset)
 
-  def rookAttacks(square: Int, occupied: Long): Long =
-    val magic = Magic.ROOK(square)
+  def rookAttacks(square: Square, occupied: Bitboard): Bitboard =
+    val magic = Magic.ROOK(square.value)
     ATTACKS(((magic.factor * (occupied & magic.mask)) >>> (64 - 12)).toInt + magic.offset)
 
-  def queenAttacks(square: Int, occupied: Long): Long =
+  def queenAttacks(square: Square, occupied: Bitboard): Bitboard =
     bishopAttacks(square, occupied) ^ rookAttacks(square, occupied)
 
-  def pawnAttacks(white: Boolean, square: Int): Long =
-    if white then WHITE_PAWN_ATTACKS(square) else BLACK_PAWN_ATTACKS(square)
+  def pawnAttacks(color: Color, square: Square): Bitboard =
+    color.fold(WHITE_PAWN_ATTACKS, BLACK_PAWN_ATTACKS)(square.value)
 
-  def lsb(b: Long): Int =
-    assert(b != 0)
-    java.lang.Long.numberOfTrailingZeros(b)
+  extension (b: Bitboard)
+    def value: Long = b
 
-  def msb(b: Long): Int =
-    assert(b != 0)
-    63 - java.lang.Long.numberOfLeadingZeros(b)
+    def &(other: Bitboard): Bitboard = b & other
+    def |(other: Bitboard): Bitboard = b | other
+    def ^(other: Bitboard): Bitboard = b ^ other
+    def unary_~ : Bitboard           = ~b
 
-  def moreThanOne(b: Long): Boolean =
-    (b & (b - 1L)) != 0
+    def pawnAttacks(color: Color): Bitboard =
+      val west = b & ~FILES(0)
+      val east = b & ~FILES(7)
+      color.fold((west << 7) | (east << 9), (west >>> 9) | (east >>> 7))
 
-  def contains(b: Long, sq: Int): Boolean =
-    (b & (1L << sq)) != 0
+    def forward(color: Color): Bitboard = color.fold(b << 8, b >>> 8)
 
-  def squareSet(b: Long): Set[Int] =
-    var remaining = b
-    val set       = HashSet[Int]()
-    while remaining != 0 do
-      val sq = lsb(remaining)
-      set.add(sq)
-      remaining &= remaining - 1L
-    set.toSet
+    def isEmpty: Boolean = b == 0
+
+    def nonEmpty: Boolean = b != 0
+
+    def moreThanOne: Boolean = (b & (b - 1L)) != 0
+
+    def contains(square: Square): Boolean = (b & fromSquare(square)) != 0
+
+    def first: Option[Square] = Option.when(b != 0)(Square(java.lang.Long.numberOfTrailingZeros(b)))
+
+    // The only square, if there is exactly one.
+    def singleSquare: Option[Square] = if b.moreThanOne then None else b.first
+
+    inline def foreach(inline f: Square => Unit): Unit =
+      var remaining = b.value
+      while remaining != 0 do
+        f(Square(java.lang.Long.numberOfTrailingZeros(remaining)))
+        remaining &= remaining - 1L
+
+    inline def forall(inline predicate: Square => Boolean): Boolean =
+      var remaining = b.value
+      while remaining != 0 && predicate(Square(java.lang.Long.numberOfTrailingZeros(remaining))) do
+        remaining &= remaining - 1L
+      remaining == 0
+
+    def squareSet: Set[Square] =
+      val set = HashSet[Square]()
+      b.foreach(set.add(_))
+      set.toSet

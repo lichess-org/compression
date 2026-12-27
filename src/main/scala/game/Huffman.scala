@@ -2,31 +2,33 @@ package org.lichess.compression.game
 
 import org.lichess.compression.BitOps
 
+import scala.annotation.tailrec
+
 object Huffman:
   def write(value: Int, writer: BitOps.Writer): Unit =
     val symbol = CODES(value)
     writer.writeBits(symbol.code, symbol.bits)
 
-  def read(reader: BitOps.Reader): Int =
-    def traverse(node: Node): Node =
-      if node.zero == null && node.one == null then node
-      else
-        val bit = reader.readBits(1)
-        if bit == 0 then traverse(node.zero)
-        else traverse(node.one)
-    traverse(ROOT).leaf
+  def read(reader: BitOps.Reader): Option[Int] =
+    @tailrec
+    def traverse(node: Node): Option[Int] = node match
+      case Node.Leaf(value) => Some(value)
+      case Node.Branch(zero, one) =>
+        if reader.isEmpty then None
+        else traverse(if reader.readBits(1) == 0 then zero else one)
+    traverse(ROOT)
 
   private case class Symbol(code: Int, bits: Int)
 
-  private class Node(val zero: Node, val one: Node, val leaf: Int):
-    def this(leaf: Int) = this(null, null, leaf)
-    def this(zero: Node, one: Node) = this(zero, one, -1)
+  private enum Node:
+    case Leaf(value: Int)
+    case Branch(zero: Node, one: Node)
 
   private def buildTree(code: Int, bits: Int): Node =
     assert(bits <= 32)
     (0 to 0xff).find(i => CODES(i).code == code && CODES(i).bits == bits) match
-      case Some(i) => Node(i)
-      case None    => Node(buildTree(code << 1, bits + 1), buildTree((code << 1) | 1, bits + 1))
+      case Some(i) => Node.Leaf(i)
+      case None    => Node.Branch(buildTree(code << 1, bits + 1), buildTree((code << 1) | 1, bits + 1))
 
   private def b(s: String): Int = Integer.parseInt(s, 2)
 

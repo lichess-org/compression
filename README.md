@@ -4,9 +4,8 @@
 
 ## Disclaimer
 
-This library was migrated from the Java language to the Scala language.
-Only the language syntax changed to Scala; the design and paradigms of the Java program were kept.
-This is not how Scala code should be written, it is not idiomatic.
+This library was migrated from Java to Scala, and unidiomatic paradigms
+like exposed mutability remain.
 
 ## Blog posts
 
