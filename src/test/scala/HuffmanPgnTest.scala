@@ -105,31 +105,31 @@ class HuffmanPgnTest extends Specification:
 
       // initial position
       val d0 = decode(encoded, 0)
-      d0.positionHashes must_== hexToBytes("463b96")
+      d0.positionHashes must_== hexToBytes("463b9618")
 
       // 1. e4
       val d1 = decode(encoded, 1)
-      d1.positionHashes must_== hexToBytes("823c9b")
+      d1.positionHashes must_== hexToBytes("823c9b50")
 
       // 1. e4 d5
       val d2 = decode(encoded, 2)
-      d2.positionHashes must_== hexToBytes("0756b9")
+      d2.positionHashes must_== hexToBytes("0756b944")
 
       // 1. e4 d5 2. e5
       val d3 = decode(encoded, 3)
-      d3.positionHashes must_== hexToBytes("662faf")
+      d3.positionHashes must_== hexToBytes("662fafb9")
 
       // 1. e4 d5 2. e5 f5 (en passant matters)
       val d4 = decode(encoded, 4)
-      d4.positionHashes must_== hexToBytes("22a48b")
+      d4.positionHashes must_== hexToBytes("22a48b5a")
 
       // 1. e4 d5 2. e5 f5 3. Ke2
       val d5 = decode(encoded, 5)
-      d5.positionHashes must_== hexToBytes("652a60" + "22a48b")
+      d5.positionHashes must_== hexToBytes("652a607c" + "22a48b5a")
 
       // 1. e4 d5 2. e5 f5 3. Ke2 Kf7
       val d6 = decode(encoded, 6)
-      d6.positionHashes must_== hexToBytes("00fdd3" + "652a60" + "22a48b")
+      d6.positionHashes must_== hexToBytes("00fdd303" + "652a607c" + "22a48b5a")
 
     "position hash 1. a4 b5 2. h4 b4 3. c4 bxc3 4. Ra3" in:
       val pgnMoves = "a4 b5 h4 b4 c4 bxc3 Ra3".split(" ")
@@ -137,11 +137,11 @@ class HuffmanPgnTest extends Specification:
 
       // 1. a4 b5 2. h4 b4 3. c4
       val d5 = decode(encoded, 5)
-      d5.positionHashes must_== hexToBytes("3c8123")
+      d5.positionHashes must_== hexToBytes("3c8123ea")
 
       // 1. a4 b5 2. h4 b4 3. c4 bxc3 4. Ra3
       val d7 = decode(encoded, 7)
-      d7.positionHashes must_== hexToBytes("5c3f9b" + "93d326")
+      d7.positionHashes must_== hexToBytes("5c3f9b82" + "93d32682")
 
     "position hash threefold" in:
       // https://lichess.org/V0m3eSGN
@@ -151,11 +151,11 @@ class HuffmanPgnTest extends Specification:
       val encoded = encode(pgnMoves)
       val decoded = decode(encoded, pgnMoves.size)
 
-      val threefold = "966379"
-      val ncheck    = "65afff"
-      val ke6       = "1bc865"
-      val nf3       = "e804e3"
-      val g5        = "ef8a0b"
+      val threefold = "966379a8"
+      val ncheck    = "65afff5c"
+      val ke6       = "1bc86550"
+      val nf3       = "e804e3a4"
+      val g5        = "ef8a0b9a"
       decoded.positionHashes must_== hexToBytes(
         threefold + ncheck + ke6 + nf3 + threefold + ncheck + ke6 + nf3 + threefold + g5
       )
@@ -167,7 +167,7 @@ class HuffmanPgnTest extends Specification:
           .split(" ")
       val encoded = encode(pgnMoves)
       val decoded = decode(encoded, pgnMoves.size)
-      decoded.positionHashes must_== base64ToBytes("oB9I1h1e6YDy")
+      decoded.positionHashes must_== base64ToBytes("oB9Ix9YdXqnpgPKa")
 
     "work with all black legal moves in YycayYfM" in:
       // Exclude compression as cause of issues with https://lichess.org/YycayYfM
