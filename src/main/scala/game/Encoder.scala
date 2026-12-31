@@ -60,7 +60,7 @@ object Encoder:
     var lastMove            = Option.empty[Move]
     var lastZeroingPly      = -1
     var lastIrreversiblePly = -1
-    val positionHashes      = Array.ofDim[Byte](3 * (plies + 1))
+    val positionHashes      = Array.ofDim[Byte](HashSize * (plies + 1))
 
     def playMove(ply: Int, move: Move): Unit =
       output(ply) = san(move, board, legals)
@@ -97,7 +97,7 @@ object Encoder:
         output,
         board,
         plies - 1 - lastZeroingPly,
-        positionHashes.slice(0, 3 * (plies - lastIrreversiblePly)),
+        positionHashes.slice(0, HashSize * (plies - lastIrreversiblePly)),
         lastMove.map(_.uci())
       )
     )
@@ -139,9 +139,12 @@ object Encoder:
       if move.from < move.to then "O-O" else "O-O-O"
   end san
 
+  private val HashSize = 4
+
   private def setHash(buffer: Array[Byte], ply: Int, hash: Int): Unit =
-    val base = buffer.length - 3 * (ply + 1 + 1)
-    buffer(base) = (hash >>> 16).toByte
-    buffer(base + 1) = (hash >>> 8).toByte
-    buffer(base + 2) = hash.toByte
+    val base = buffer.length - HashSize * (ply + 1 + 1)
+    buffer(base) = (hash >>> 24).toByte
+    buffer(base + 1) = (hash >>> 16).toByte
+    buffer(base + 2) = (hash >>> 8).toByte
+    buffer(base + 3) = hash.toByte
 end Encoder
